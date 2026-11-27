@@ -1,4 +1,6 @@
-import type { CartItem } from '../types'
+import { useEffect, useState } from 'react'
+import { getCartRecommendations, getPublicStoreSettings } from '../api'
+import type { CartItem, RecommendedProduct } from '../types'
 import { formatPrice } from '../utils'
 import '../pages/CommerceFlow.css'
 
@@ -11,16 +13,49 @@ type Props = {
   onRemoveItem: (skuId: number) => void
   onSelectionChange: (skuIds: number[]) => void
   onUpdateQuantity: (skuId: number, quantity: number) => void
+  onViewDetail?: (slug: string) => void
 }
 
 export function CartPage({
   items, selectedSkuIds, onBackToProducts, onClearCart, onGoToCheckout,
-  onRemoveItem, onSelectionChange, onUpdateQuantity,
+  onRemoveItem, onSelectionChange, onUpdateQuantity, onViewDetail,
 }: Props) {
+  const [shippingConfig, setShippingConfig] = useState({ shippingFeeDefault: 40_000, freeShippingThreshold: 5_000_000 })
+  const [recommendations, setRecommendations] = useState<RecommendedProduct[]>([])
+
+  useEffect(() => {
+    void getPublicStoreSettings()
+      .then((res) => setShippingConfig({
+        shippingFeeDefault: res.data.shippingFeeDefault,
+        freeShippingThreshold: res.data.freeShippingThreshold,
+      }))
+      .catch(() => {})
+  }, [])
+
+  const cartSkuKey = items.map((i) => i.skuId).sort((a, b) => a - b).join(',')
+  useEffect(() => {
+    if (items.length === 0) {
+      setRecommendations([])
+      return
+    }
+    let cancelled = false
+    void getCartRecommendations(items.map((i) => i.skuId), 4)
+      .then((res) => {
+        if (!cancelled) setRecommendations(res.data ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setRecommendations([])
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartSkuKey])
+
   const selectedSet = new Set(selectedSkuIds)
   const selectedItems = items.filter((item) => selectedSet.has(item.skuId))
   const subtotal = selectedItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const shippingFee = subtotal >= 5_000_000 || subtotal === 0 ? 0 : 40_000
+  const shippingFee = subtotal >= shippingConfig.freeShippingThreshold || subtotal === 0
+    ? 0
+    : shippingConfig.shippingFeeDefault
   const total = subtotal + shippingFee
 
   return (
@@ -97,8 +132,67 @@ export function CartPage({
             <button disabled={selectedItems.length === 0} onClick={onGoToCheckout}>
               {selectedItems.length === 0 ? 'Chọn sản phẩm để mua' : 'Thanh toán sản phẩm đã chọn'}
             </button>
-            <p className="form-hint">Các sản phẩm chưa chọn vẫn được giữ trong giỏ hàng.</p>
+            <p className="form-hint">
+              Miễn phí vận chuyển cho đơn từ {formatPrice(shippingConfig.freeShippingThreshold)}. Các sản phẩm chưa chọn vẫn được giữ trong giỏ hàng.
+            </p>
           </aside>
+        </section>
+      )}
+
+      {recommendations.length > 0 && (
+        <section style={{ marginTop: '36px', padding: '24px', borderRadius: '18px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
+          <div style={{ marginBottom: '16px' }}>
+            <span className="eyebrow" style={{ color: '#0284c7', fontWeight: 800 }}>✨ AI Co-Purchase Recommendation</span>
+            <h2 style={{ margin: '4px 0', fontSize: '20px' }}>Có thể bạn muốn mua kèm</h2>
+            <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
+              Gợi ý dựa trên lịch sử đồng mua (Collaborative Filtering) và sản phẩm bổ trợ cho giỏ hàng hiện tại.
+            </p>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: '16px' }}>
+            {recommendations.map((rec) => {
+              const price = rec.finalPrice ?? rec.price ?? rec.basePrice
+              return (
+                <article
+                  key={rec.id}
+                  onClick={() => {
+                    if (onViewDetail) onViewDetail(rec.slug)
+                    else window.location.hash = `#/products/${encodeURIComponent(rec.slug)}`
+                  }}
+                  style={{
+                    cursor: 'pointer',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '14px',
+                    padding: '12px',
+                    background: '#f8fafc',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                  }}
+                >
+                  <div>
+                    <div style={{ height: '120px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fff', borderRadius: '10px', overflow: 'hidden' }}>
+                      {rec.imageUrl ? (
+                        <img src={rec.imageUrl} alt={rec.name} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain' }} />
+                      ) : (
+                        <span style={{ color: '#cbd5e1', fontSize: '28px' }}>⌂</span>
+                      )}
+                    </div>
+                    <small style={{ display: 'block', marginTop: '8px', color: '#64748b', fontSize: '11px' }}>
+                      {rec.brandName} · {rec.categoryName}
+                    </small>
+                    <h4 style={{ margin: '4px 0', fontSize: '13px', color: '#0f172a', lineHeight: 1.35 }}>{rec.name}</h4>
+                    {rec.recommendationReason && (
+                      <small style={{ display: 'block', color: '#0369a1', fontSize: '11px' }}>{rec.recommendationReason}</small>
+                    )}
+                  </div>
+                  <div style={{ marginTop: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ color: '#16715b', fontSize: '14px' }}>{formatPrice(price)}</strong>
+                    <span style={{ fontSize: '12px', color: '#0284c7', fontWeight: 700 }}>Xem →</span>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
         </section>
       )}
     </main>

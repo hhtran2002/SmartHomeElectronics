@@ -1,9 +1,33 @@
 import type { NextFunction, Request, Response } from 'express'
+import type { AuthRequest } from '../auth.js'
 import { getProductBySlug, getProductList } from '../services/productService.js'
+import {
+  getCartRecommendations,
+  getPersonalizedRecommendations,
+  getSimilarProducts,
+} from '../services/recommendationService.js'
 
 function readPositiveNumber(value: unknown, fallback: number) {
   const parsed = Number(value)
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback
+}
+
+function parseAttributesFilter(raw: unknown): Record<string, string> {
+  if (typeof raw !== 'string' || !raw.trim()) return {}
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const cleaned: Record<string, string> = {}
+    for (const [key, val] of Object.entries(parsed)) {
+      if (Number.isInteger(Number(key)) && Number(key) > 0 && val !== null && val !== undefined) {
+        const strVal = String(val).trim()
+        if (strVal) cleaned[key] = strVal
+      }
+    }
+    return cleaned
+  } catch {
+    return {}
+  }
 }
 
 export async function listProducts(request: Request, response: Response, next: NextFunction) {
@@ -16,6 +40,7 @@ export async function listProducts(request: Request, response: Response, next: N
     const page = Math.max(1, readPositiveNumber(request.query.page, 1))
     const pageSize = Math.min(48, Math.max(6, readPositiveNumber(request.query.pageSize, 12)))
     const onSale = request.query.onSale === '1' || request.query.onSale === 'true'
+    const attributes = parseAttributesFilter(request.query.attrs)
 
     const payload = await getProductList({
       search,
@@ -26,6 +51,7 @@ export async function listProducts(request: Request, response: Response, next: N
       page,
       pageSize,
       onSale,
+      attributes,
     })
 
     response.json(payload)
@@ -61,7 +87,6 @@ export async function listSimilarProducts(request: Request, response: Response, 
     }
 
     const limit = Math.min(12, Math.max(2, readPositiveNumber(request.query.limit, 4)))
-    const { getSimilarProducts } = await import('../services/recommendationService.js')
     const similar = await getSimilarProducts(product.id, limit)
 
     response.json({ data: similar })
@@ -70,3 +95,36 @@ export async function listSimilarProducts(request: Request, response: Response, 
   }
 }
 
+export async function listPersonalizedRecommendations(
+  request: AuthRequest,
+  response: Response,
+  next: NextFunction,
+) {
+  try {
+    const limit = Math.min(12, Math.max(2, readPositiveNumber(request.query.limit, 4)))
+    const data = await getPersonalizedRecommendations(request.user?.userId, limit)
+    response.json({ data })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function listCartRecommendations(
+  request: Request,
+  response: Response,
+  next: NextFunction,
+) {
+  try {
+    const skuIds = Array.isArray(request.body?.skuIds)
+      ? request.body.skuIds
+          .map(Number)
+          .filter((id: number) => Number.isInteger(id) && id > 0)
+          .slice(0, 20)
+      : []
+    const limit = Math.min(8, Math.max(2, readPositiveNumber(request.body?.limit, 4)))
+    const data = await getCartRecommendations(skuIds, limit)
+    response.json({ data })
+  } catch (error) {
+    next(error)
+  }
+}

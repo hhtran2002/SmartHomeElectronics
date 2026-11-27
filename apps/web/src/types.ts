@@ -128,6 +128,115 @@ export type ProductFilters = {
   maxPrice: string
   page: number
   onSale?: boolean
+  attributes?: Record<string, string>
+}
+
+export type FilterableCategoryAttribute = {
+  attributeId: number
+  attributeName: string
+  dataType: 'Text' | 'Number' | 'Boolean'
+  unit: string | null
+  options: string[]
+  minValue: number | null
+  maxValue: number | null
+}
+
+export type AdminCategory = {
+  id: number
+  name: string
+  slug: string
+  status: 'Active' | 'Inactive'
+  productCount: number
+  attributeCount: number
+}
+
+export type AdminCategoryAttribute = {
+  attributeId: number
+  categoryId: number
+  attributeName: string
+  dataType: 'Text' | 'Number' | 'Boolean'
+  unit: string | null
+  isFilterable: boolean
+  isSearchable: boolean
+  usageCount: number
+}
+
+export type SystemSettings = {
+  reviewModerationRequired: boolean
+  shippingFeeDefault: number
+  freeShippingThreshold: number
+  aiDailyMessageLimit: number
+  defaultReorderLevel: number
+  storeName: string
+  storeHotline: string
+  storeEmail: string
+}
+
+export type PublicStoreSettings = {
+  shippingFeeDefault: number
+  freeShippingThreshold: number
+  aiDailyMessageLimit: number
+  storeName: string
+  storeHotline: string
+  storeEmail: string
+}
+
+export type RecommendedProduct = {
+  id: number
+  productId: number
+  name: string
+  slug: string
+  basePrice: number
+  skuId?: number | null
+  skuCode?: string | null
+  price: number | null
+  originalPrice?: number | null
+  finalPrice?: number | null
+  promotionName?: string | null
+  categoryName: string
+  categorySlug: string
+  brandName: string
+  imageUrl: string | null
+  availableQuantity: number
+  warrantyMonths: number
+  installRequired: boolean
+  similarityScore?: number
+  recommendationReason?: string
+}
+
+export type PersonalizedRecommendationResponse = {
+  strategy: 'hybrid_personalized' | 'popular_fallback'
+  reason: string
+  seedCount: number
+  products: RecommendedProduct[]
+}
+
+export type HybridSearchResponse = {
+  extracted: {
+    category: string | null
+    brand: string | null
+    minPrice: number | null
+    maxPrice: number | null
+    attributes: Array<{ attributeName: string; value: string }>
+    semanticIntent: string
+    detectedKeywords: string[]
+  }
+  products: Array<{
+    id: number
+    productId: number
+    name: string
+    slug: string
+    basePrice: number
+    price: number | null
+    finalPrice: number | null
+    categoryName: string
+    brandName: string
+    imageUrl: string | null
+    availableQuantity: number
+    matchType: 'structured' | 'semantic' | 'hybrid'
+    score: number
+    matchedAttributes: string[]
+  }>
 }
 
 export type ProductListResponse = {
@@ -368,16 +477,44 @@ export type AdminReports = {
     statusCode: string
     statusName: string
     orderCount: number
+    totalAmount?: number
   }>
   lowStock: Array<{
     inventoryId: number
     skuId: number
     skuCode: string
     productName: string
+    categoryName?: string
+    warehouseName?: string
     quantityOnHand: number
     quantityReserved: number
     availableQuantity: number
     reorderLevel: number
+  }>
+  inventorySummary?: {
+    totalSkus: number
+    totalQuantityOnHand: number
+    totalQuantityReserved: number
+    totalAvailableQuantity: number
+    outOfStockCount: number
+    lowStockCount: number
+    healthyStockCount: number
+    totalInventoryValue: number
+  }
+  inventoryItems?: Array<{
+    inventoryId: number
+    skuId: number
+    skuCode: string
+    productName: string
+    categoryName: string
+    brandName: string
+    warehouseName: string
+    quantityOnHand: number
+    quantityReserved: number
+    availableQuantity: number
+    reorderLevel: number
+    averageUnitCost: number
+    stockStatus: 'OutOfStock' | 'LowStock' | 'Healthy'
   }>
 }
 

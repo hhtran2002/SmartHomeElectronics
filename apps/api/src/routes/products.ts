@@ -1,6 +1,12 @@
 import { Router } from 'express'
-import { requireAuth } from '../auth.js'
-import { getProductDetail, listProducts, listSimilarProducts } from '../controllers/productController.js'
+import { optionalAuth, requireAuth } from '../auth.js'
+import {
+  getProductDetail,
+  listCartRecommendations,
+  listPersonalizedRecommendations,
+  listProducts,
+  listSimilarProducts,
+} from '../controllers/productController.js'
 import {
   getReviewEligibility,
   submitProductQuestion,
@@ -10,6 +16,8 @@ import {
 export const productsRouter = Router()
 
 productsRouter.get('/', listProducts)
+productsRouter.get('/recommendations/personalized', optionalAuth, listPersonalizedRecommendations)
+productsRouter.post('/recommendations/cart', listCartRecommendations)
 productsRouter.get('/:slug/similar', listSimilarProducts)
 productsRouter.get('/:slug', getProductDetail)
 productsRouter.get('/:slug/review-eligibility', requireAuth, getReviewEligibility)

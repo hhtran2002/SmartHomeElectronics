@@ -146,7 +146,8 @@ export async function getAdminReports(range: ReportRange) {
     SELECT
       os.StatusCode AS statusCode,
       os.StatusName AS statusName,
-      COUNT(*) AS orderCount
+      COUNT(*) AS orderCount,
+      ISNULL(SUM(so.TotalAmount - ISNULL(orderRefund.refundedAmount, 0)), 0) AS totalAmount
     FROM dbo.SalesOrder so
     INNER JOIN dbo.OrderStatus os ON os.OrderStatusId = so.OrderStatusId
     OUTER APPLY (
@@ -159,23 +160,67 @@ export async function getAdminReports(range: ReportRange) {
     GROUP BY os.StatusCode, os.StatusName, os.SortOrder
     ORDER BY os.SortOrder;
 
-    SELECT TOP (10)
+    SELECT TOP (20)
       i.InventoryId AS inventoryId,
       ps.SkuId AS skuId,
       ps.SkuCode AS skuCode,
       p.ProductName AS productName,
+      c.CategoryName AS categoryName,
+      w.WarehouseName AS warehouseName,
       i.QuantityOnHand AS quantityOnHand,
       i.QuantityReserved AS quantityReserved,
       i.QuantityOnHand - i.QuantityReserved AS availableQuantity,
       i.ReorderLevel AS reorderLevel
     FROM dbo.Inventory i
+    INNER JOIN dbo.Warehouse w ON w.WarehouseId = i.WarehouseId
     INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId
     INNER JOIN dbo.Product p ON p.ProductId = ps.ProductId
+    INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
     WHERE i.QuantityOnHand - i.QuantityReserved <= i.ReorderLevel
+    ORDER BY availableQuantity ASC, i.InventoryId;
+
+    SELECT
+      COUNT(*) AS totalSkus,
+      ISNULL(SUM(i.QuantityOnHand), 0) AS totalQuantityOnHand,
+      ISNULL(SUM(i.QuantityReserved), 0) AS totalQuantityReserved,
+      ISNULL(SUM(i.QuantityOnHand - i.QuantityReserved), 0) AS totalAvailableQuantity,
+      ISNULL(SUM(CASE WHEN (i.QuantityOnHand - i.QuantityReserved) <= 0 THEN 1 ELSE 0 END), 0) AS outOfStockCount,
+      ISNULL(SUM(CASE WHEN (i.QuantityOnHand - i.QuantityReserved) > 0 AND (i.QuantityOnHand - i.QuantityReserved) <= i.ReorderLevel THEN 1 ELSE 0 END), 0) AS lowStockCount,
+      ISNULL(SUM(CASE WHEN (i.QuantityOnHand - i.QuantityReserved) > i.ReorderLevel THEN 1 ELSE 0 END), 0) AS healthyStockCount,
+      ISNULL(SUM(CAST(i.QuantityOnHand AS DECIMAL(18,2)) * ISNULL(i.AverageUnitCost, ISNULL(ps.CostPrice, 0))), 0) AS totalInventoryValue
+    FROM dbo.Inventory i
+    INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId;
+
+    SELECT TOP (60)
+      i.InventoryId AS inventoryId,
+      ps.SkuId AS skuId,
+      ps.SkuCode AS skuCode,
+      p.ProductName AS productName,
+      c.CategoryName AS categoryName,
+      b.BrandName AS brandName,
+      w.WarehouseName AS warehouseName,
+      i.QuantityOnHand AS quantityOnHand,
+      i.QuantityReserved AS quantityReserved,
+      i.QuantityOnHand - i.QuantityReserved AS availableQuantity,
+      i.ReorderLevel AS reorderLevel,
+      ISNULL(i.AverageUnitCost, ISNULL(ps.CostPrice, 0)) AS averageUnitCost,
+      CASE
+        WHEN (i.QuantityOnHand - i.QuantityReserved) <= 0 THEN 'OutOfStock'
+        WHEN (i.QuantityOnHand - i.QuantityReserved) <= i.ReorderLevel THEN 'LowStock'
+        ELSE 'Healthy'
+      END AS stockStatus
+    FROM dbo.Inventory i
+    INNER JOIN dbo.Warehouse w ON w.WarehouseId = i.WarehouseId
+    INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId
+    INNER JOIN dbo.Product p ON p.ProductId = ps.ProductId
+    INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
+    INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
     ORDER BY availableQuantity ASC, i.InventoryId;
   `)
 
   const recordsets = result.recordsets as unknown as [
+    Array<Record<string, unknown>>,
+    Array<Record<string, unknown>>,
     Array<Record<string, unknown>>,
     Array<Record<string, unknown>>,
     Array<Record<string, unknown>>,
@@ -192,6 +237,8 @@ export async function getAdminReports(range: ReportRange) {
     topCustomers: recordsets[3],
     orderStatuses: recordsets[4],
     lowStock: recordsets[5],
+    inventorySummary: recordsets[6][0],
+    inventoryItems: recordsets[7],
   }
 }
 

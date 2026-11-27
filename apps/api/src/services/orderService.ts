@@ -1,4 +1,5 @@
 import { getPool, sql } from '../config/database.js'
+import { getSystemSettings } from './systemSettingsService.js'
 
 export type CheckoutItem = {
   skuId: number
@@ -273,7 +274,8 @@ export async function createCheckoutOrder(input: CheckoutOrderInput) {
       couponId = Number(row.CouponId)
     }
 
-    const shippingFee = finalSubtotal >= 5_000_000 ? 0 : 40_000
+    const storeSettings = await getSystemSettings()
+    const shippingFee = finalSubtotal >= storeSettings.freeShippingThreshold ? 0 : storeSettings.shippingFeeDefault
     const totalAmount = finalSubtotal - couponDiscount + shippingFee
     const orderCode = `AA${Date.now()}`
     const shippingAddress = [input.streetAddress, input.ward, input.district, input.province].filter(Boolean).join(', ')

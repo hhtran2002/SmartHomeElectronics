@@ -646,6 +646,13 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBack, to
                       }}>
                         {item.name}
                       </h4>
+                      {(item.similarityScore !== undefined || item.recommendationReason) && (
+                        <small style={{ display: 'block', fontSize: '11px', color: '#0369a1' }}>
+                          {item.similarityScore !== undefined ? `Độ tương đồng ${(item.similarityScore * 100).toFixed(0)}%` : ''}
+                          {item.similarityScore !== undefined && item.recommendationReason ? ' · ' : ''}
+                          {item.recommendationReason ?? ''}
+                        </small>
+                      )}
                     </div>
                   </div>
                   <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #f1f5f9', paddingTop: '8px' }}>

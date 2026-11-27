@@ -7,6 +7,7 @@ import { Header } from './components/Header'
 import { useAuth } from './hooks/useAuth'
 import { useCart } from './hooks/useCart'
 import { AdminDashboardPage } from './admin/AdminDashboardPage'
+import { AdminCategoriesPage } from './admin/AdminCategoriesPage'
 import { AdminCodRemittancesPage } from './admin/AdminCodRemittancesPage'
 import { AdminInventoryPage } from './admin/AdminInventoryPage'
 import { AdminLayout } from './admin/AdminLayout'
@@ -15,6 +16,7 @@ import { AdminPromotionsPage } from './admin/AdminPromotionsPage'
 import { AdminReportsPage } from './admin/AdminReportsPage'
 import { AdminReturnsPage } from './admin/AdminReturnsPage'
 import { AdminReviewsPage } from './admin/AdminReviewsPage'
+import { AdminSettingsPage } from './admin/AdminSettingsPage'
 import { AdminUsersPage } from './admin/AdminUsersPage'
 import { AdminSerialsPage } from './admin/AdminSerialsPage'
 import { CartPage } from './components/CartPage'
@@ -51,6 +53,7 @@ const initialFilters: Filters = {
   minPrice: '',
   maxPrice: '',
   page: 1,
+  attributes: {},
 }
 
 const initialCheckoutForm = {
@@ -115,18 +118,30 @@ function App() {
     setSelectedCartSkuIds((current) => current.filter((skuId) => existingIds.has(skuId)))
   }, [cart.cartItems])
 
+  const baseHash = hash.split('?')[0]
   const selectedSlug = useMemo(() => {
-    const match = hash.match(/^#\/products\/(.+)$/)
+    const match = baseHash.match(/^#\/products\/(.+)$/)
     return match ? decodeURIComponent(match[1]) : ''
-  }, [hash])
+  }, [baseHash])
 
-  const needsCatalogData = hash === '#/products' || hash === '#/admin/products' || selectedSlug !== ''
+  const needsCatalogData = baseHash === '#/products' || baseHash === '#/admin/products' || selectedSlug !== ''
 
   useEffect(() => {
     const handleHashChange = () => setHash(window.location.hash || '#/')
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
+
+  useEffect(() => {
+    if (baseHash !== '#/products') return
+    const queryIdx = hash.indexOf('?')
+    if (queryIdx === -1) return
+    const params = new URLSearchParams(hash.slice(queryIdx + 1))
+    const categoryFromUrl = params.get('category')
+    if (categoryFromUrl) {
+      setFilters((current) => ({ ...current, category: categoryFromUrl, attributes: {}, page: 1 }))
+    }
+  }, [baseHash, hash])
 
   useEffect(() => {
     if (!needsCatalogData) return
@@ -155,7 +170,7 @@ function App() {
   }, [hash])
 
   useEffect(() => {
-    if (hash !== '#/products') return
+    if (baseHash !== '#/products') return
 
     setLoading(true)
     setError('')
@@ -166,7 +181,7 @@ function App() {
       })
       .catch(() => setError('Chưa kết nối được API sản phẩm.'))
       .finally(() => setLoading(false))
-  }, [filters, hash])
+  }, [filters, baseHash])
 
   useEffect(() => {
     if (!selectedSlug) return
@@ -235,6 +250,7 @@ function App() {
   let page = (
     <HomePage
       search={filters.search}
+      token={auth.token}
       onSearchChange={(search) => setFilters((current) => ({ ...current, search }))}
       onSubmit={handleHomeSearch}
     />
@@ -252,7 +268,7 @@ function App() {
         onReviewSubmitted={reloadDetail}
       />
     )
-  } else if (hash === '#/products') {
+  } else if (baseHash === '#/products') {
     activePage = 'products'
     page = (
       <ProductsPage
@@ -295,6 +311,7 @@ function App() {
         onSelectionChange={setSelectedCartSkuIds}
         onRemoveItem={cart.removeItem}
         onUpdateQuantity={cart.updateQuantity}
+        onViewDetail={handleViewDetail}
       />
     )
   } else if (hash === '#/checkout') {
@@ -485,6 +502,20 @@ function App() {
     page = (
       <AdminLayout active="serials" user={auth.user}>
         <AdminSerialsPage roles={auth.user?.roles ?? []} token={auth.token} />
+      </AdminLayout>
+    )
+  } else if (hash === '#/admin/categories') {
+    activePage = 'admin'
+    page = (
+      <AdminLayout active="categories" user={auth.user}>
+        <AdminCategoriesPage roles={auth.user?.roles ?? []} token={auth.token} />
+      </AdminLayout>
+    )
+  } else if (hash === '#/admin/settings') {
+    activePage = 'admin'
+    page = (
+      <AdminLayout active="settings" user={auth.user}>
+        <AdminSettingsPage roles={auth.user?.roles ?? []} token={auth.token} />
       </AdminLayout>
     )
   }

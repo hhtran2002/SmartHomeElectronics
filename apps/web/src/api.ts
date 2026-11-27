@@ -162,6 +162,14 @@ export function getProducts(filters: ProductFilters) {
   if (filters.minPrice) params.set('minPrice', filters.minPrice)
   if (filters.maxPrice) params.set('maxPrice', filters.maxPrice)
   if (filters.onSale) params.set('onSale', '1')
+  if (filters.attributes) {
+    const cleanAttrs = Object.fromEntries(
+      Object.entries(filters.attributes).filter(([, value]) => String(value).trim() !== ''),
+    )
+    if (Object.keys(cleanAttrs).length > 0) {
+      params.set('attrs', JSON.stringify(cleanAttrs))
+    }
+  }
 
   return getJson<ProductListResponse>(`/api/products?${params.toString()}`)
 }
@@ -1017,6 +1025,11 @@ export function getAiEvaluationReport(token: string) {
   return getJsonWithToken<{
     data: {
       executedAt: string
+      methodology?: {
+        textSearch: string
+        imageSearch: string
+        recommendation: string
+      }
       summary: {
         textSearch: {
           k: number
@@ -1029,6 +1042,7 @@ export function getAiEvaluationReport(token: string) {
           k: number
           precisionAtK: number
           recallAtK: number
+          mrr?: number
           sampleCount: number
         }
         recommendation: {
@@ -1047,6 +1061,7 @@ export function getAiEvaluationReport(token: string) {
         type: 'text' | 'image' | 'recommendation'
         query: string
         targetId?: number
+        queryImageId?: number
         expectedProductIds: number[]
         retrievedProductIds: number[]
         precision: number
@@ -1063,6 +1078,11 @@ export function runAiEvaluationBenchmark(token: string) {
   return postJsonWithToken<{
     data: {
       executedAt: string
+      methodology?: {
+        textSearch: string
+        imageSearch: string
+        recommendation: string
+      }
       summary: {
         textSearch: {
           k: number
@@ -1075,6 +1095,7 @@ export function runAiEvaluationBenchmark(token: string) {
           k: number
           precisionAtK: number
           recallAtK: number
+          mrr?: number
           sampleCount: number
         }
         recommendation: {
@@ -1093,6 +1114,7 @@ export function runAiEvaluationBenchmark(token: string) {
         type: 'text' | 'image' | 'recommendation'
         query: string
         targetId?: number
+        queryImageId?: number
         expectedProductIds: number[]
         retrievedProductIds: number[]
         precision: number
@@ -1106,3 +1128,279 @@ export function runAiEvaluationBenchmark(token: string) {
 }
 
 
+
+export function getCategoryFilterAttributes(slug: string) {
+  return getJson<{
+    data: Array<{
+      attributeId: number
+      attributeName: string
+      dataType: 'Text' | 'Number' | 'Boolean'
+      unit: string | null
+      options: string[]
+      minValue: number | null
+      maxValue: number | null
+    }>
+  }>(`/api/categories/${encodeURIComponent(slug)}/filter-attributes`)
+}
+
+export function getAdminCategories(token: string) {
+  return getJsonWithToken<{
+    data: Array<{
+      id: number
+      name: string
+      slug: string
+      status: 'Active' | 'Inactive'
+      productCount: number
+      attributeCount: number
+    }>
+  }>('/api/admin/categories', token)
+}
+
+export function updateAdminCategory(
+  categoryId: number,
+  payload: { name: string; slug: string; status: 'Active' | 'Inactive' },
+  token: string,
+) {
+  return putJsonWithToken<{ data: { id: number; name: string; slug: string; status: string } }>(
+    `/api/admin/categories/${categoryId}`,
+    token,
+    payload,
+  )
+}
+
+export function getAdminCategoryAttributes(categoryId: number, token: string) {
+  return getJsonWithToken<{
+    data: Array<{
+      attributeId: number
+      categoryId: number
+      attributeName: string
+      dataType: 'Text' | 'Number' | 'Boolean'
+      unit: string | null
+      isFilterable: boolean
+      isSearchable: boolean
+      usageCount: number
+    }>
+  }>(`/api/admin/categories/${categoryId}/attributes`, token)
+}
+
+export function createAdminCategoryAttribute(
+  categoryId: number,
+  payload: {
+    attributeName: string
+    dataType: 'Text' | 'Number' | 'Boolean'
+    unit: string | null
+    isFilterable: boolean
+    isSearchable: boolean
+  },
+  token: string,
+) {
+  return postJsonWithToken<{ data: unknown }>(
+    `/api/admin/categories/${categoryId}/attributes`,
+    token,
+    payload,
+  )
+}
+
+export function updateAdminCategoryAttribute(
+  categoryId: number,
+  attributeId: number,
+  payload: {
+    attributeName: string
+    dataType: 'Text' | 'Number' | 'Boolean'
+    unit: string | null
+    isFilterable: boolean
+    isSearchable: boolean
+  },
+  token: string,
+) {
+  return putJsonWithToken<{ data: unknown }>(
+    `/api/admin/categories/${categoryId}/attributes/${attributeId}`,
+    token,
+    payload,
+  )
+}
+
+export function deleteAdminCategoryAttribute(categoryId: number, attributeId: number, token: string) {
+  return deleteJsonWithToken<{ data: { attributeId: number } }>(
+    `/api/admin/categories/${categoryId}/attributes/${attributeId}`,
+    token,
+  )
+}
+
+export function getAdminSettings(token: string) {
+  return getJsonWithToken<{
+    data: {
+      reviewModerationRequired: boolean
+      shippingFeeDefault: number
+      freeShippingThreshold: number
+      aiDailyMessageLimit: number
+      defaultReorderLevel: number
+      storeName: string
+      storeHotline: string
+      storeEmail: string
+    }
+  }>('/api/admin/settings', token)
+}
+
+export function updateAdminSettings(
+  payload: Partial<{
+    reviewModerationRequired: boolean
+    shippingFeeDefault: number
+    freeShippingThreshold: number
+    aiDailyMessageLimit: number
+    defaultReorderLevel: number
+    storeName: string
+    storeHotline: string
+    storeEmail: string
+  }>,
+  token: string,
+) {
+  return patchJsonWithToken<{
+    data: {
+      reviewModerationRequired: boolean
+      shippingFeeDefault: number
+      freeShippingThreshold: number
+      aiDailyMessageLimit: number
+      defaultReorderLevel: number
+      storeName: string
+      storeHotline: string
+      storeEmail: string
+    }
+  }>('/api/admin/settings', token, payload)
+}
+
+export function getPublicStoreSettings() {
+  return getJson<{
+    data: {
+      shippingFeeDefault: number
+      freeShippingThreshold: number
+      aiDailyMessageLimit: number
+      storeName: string
+      storeHotline: string
+      storeEmail: string
+    }
+  }>('/api/settings/public')
+}
+
+export async function getPersonalizedRecommendations(token?: string, limit = 4) {
+  const url = `/api/products/recommendations/personalized?limit=${limit}`
+  if (token) {
+    return getJsonWithToken<{
+      data: {
+        strategy: 'hybrid_personalized' | 'popular_fallback'
+        reason: string
+        seedCount: number
+        products: Array<{
+          id: number
+          productId: number
+          name: string
+          slug: string
+          basePrice: number
+          skuId?: number | null
+          skuCode?: string | null
+          price: number | null
+          originalPrice?: number | null
+          finalPrice?: number | null
+          promotionName?: string | null
+          categoryName: string
+          categorySlug: string
+          brandName: string
+          imageUrl: string | null
+          availableQuantity: number
+          warrantyMonths: number
+          installRequired: boolean
+          similarityScore?: number
+          recommendationReason?: string
+        }>
+      }
+    }>(url, token)
+  }
+  return getJson<{
+    data: {
+      strategy: 'hybrid_personalized' | 'popular_fallback'
+      reason: string
+      seedCount: number
+      products: Array<{
+        id: number
+        productId: number
+        name: string
+        slug: string
+        basePrice: number
+        skuId?: number | null
+        skuCode?: string | null
+        price: number | null
+        originalPrice?: number | null
+        finalPrice?: number | null
+        promotionName?: string | null
+        categoryName: string
+        categorySlug: string
+        brandName: string
+        imageUrl: string | null
+        availableQuantity: number
+        warrantyMonths: number
+        installRequired: boolean
+        similarityScore?: number
+        recommendationReason?: string
+      }>
+    }
+  }>(url)
+}
+
+export function getCartRecommendations(skuIds: number[], limit = 4) {
+  return postJson<{
+    data: Array<{
+      id: number
+      productId: number
+      name: string
+      slug: string
+      basePrice: number
+      skuId?: number | null
+      skuCode?: string | null
+      price: number | null
+      originalPrice?: number | null
+      finalPrice?: number | null
+      promotionName?: string | null
+      categoryName: string
+      categorySlug: string
+      brandName: string
+      imageUrl: string | null
+      availableQuantity: number
+      warrantyMonths: number
+      installRequired: boolean
+      similarityScore?: number
+      recommendationReason?: string
+    }>
+  }>('/api/products/recommendations/cart', { skuIds, limit })
+}
+
+export function searchProductsHybrid(query: string, limit = 8) {
+  return postJson<{
+    data: {
+      extracted: {
+        category: string | null
+        brand: string | null
+        minPrice: number | null
+        maxPrice: number | null
+        attributes: Array<{ attributeName: string; value: string }>
+        semanticIntent: string
+        detectedKeywords: string[]
+      }
+      products: Array<{
+        id: number
+        productId: number
+        name: string
+        slug: string
+        basePrice: number
+        price: number | null
+        finalPrice: number | null
+        categoryName: string
+        brandName: string
+        imageUrl: string | null
+        availableQuantity: number
+        matchType: 'structured' | 'semantic' | 'hybrid'
+        score: number
+        matchedAttributes: string[]
+      }>
+    }
+  }>('/api/ai/hybrid-search', { query, limit })
+}

@@ -1,13 +1,14 @@
 import type { FormEvent } from 'react'
 import { useEffect, useState } from 'react'
 import { Hero } from '../components/Hero'
-import type { Category, Product } from '../types'
-import { getCategories, getProducts } from '../api'
+import type { Category, PersonalizedRecommendationResponse, Product } from '../types'
+import { getCategories, getPersonalizedRecommendations, getProducts } from '../api'
 import { formatPrice } from '../utils'
 import './HomePage.css'
 
 type Props = {
   search: string
+  token?: string
   onSearchChange: (search: string) => void
   onSubmit: (event: FormEvent) => void
 }
@@ -56,9 +57,10 @@ function ProductTile({ product, featured = false }: { product: Product; featured
   )
 }
 
-export function HomePage({ search, onSearchChange, onSubmit }: Props) {
+export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
   const [saleProducts, setSaleProducts] = useState<Product[]>([])
   const [popularProducts, setPopularProducts] = useState<Product[]>([])
+  const [personalized, setPersonalized] = useState<PersonalizedRecommendationResponse | null>(null)
   const [dbCategories, setDbCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -67,15 +69,17 @@ export function HomePage({ search, onSearchChange, onSubmit }: Props) {
       getProducts({ search: '', category: '', brand: '', minPrice: '', maxPrice: '', page: 1, onSale: true }),
       getProducts({ search: '', category: '', brand: '', minPrice: '', maxPrice: '', page: 1 }),
       getCategories().catch(() => ({ data: [] })),
+      getPersonalizedRecommendations(token || undefined, 4).catch(() => ({ data: null })),
     ])
-      .then(([saleRes, popularRes, catRes]) => {
+      .then(([saleRes, popularRes, catRes, recRes]) => {
         setSaleProducts(saleRes.data.slice(0, 5))
         setPopularProducts(popularRes.data.slice(0, 4))
         setDbCategories(catRes.data || [])
+        setPersonalized(recRes.data)
       })
       .catch((error) => console.error('Failed to load homepage data:', error))
       .finally(() => setLoading(false))
-  }, [])
+  }, [token])
 
   return (
     <main className="editorial-home">
@@ -155,6 +159,32 @@ export function HomePage({ search, onSearchChange, onSubmit }: Props) {
             <p><span>AA</span> Mình sẽ ưu tiên độ ồn thấp, cảm biến bụi mịn và bộ lọc dễ thay thế.</p>
           </div>
         </section>
+
+        {personalized && personalized.products.length > 0 && (
+          <section className="editorial-section editorial-new">
+            <header className="editorial-section-heading compact">
+              <div>
+                <p>
+                  {personalized.strategy === 'hybrid_personalized'
+                    ? '✨ AI Hybrid Recommendation · Cá nhân hóa'
+                    : '✨ AI Recommendation · Nổi bật'}
+                </p>
+                <h2>
+                  {personalized.strategy === 'hybrid_personalized'
+                    ? 'Gợi ý dành riêng cho bạn'
+                    : 'Gợi ý thông minh cho ngôi nhà'}
+                </h2>
+                <small style={{ color: '#64748b', fontSize: '13px' }}>{personalized.reason}</small>
+              </div>
+              <a href="#/products">Xem thêm sản phẩm <span>→</span></a>
+            </header>
+            <div className="editorial-product-row">
+              {personalized.products.map((product) => (
+                <ProductTile key={`rec-${product.id}`} product={product as unknown as Product} />
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="editorial-section editorial-new">
           <header className="editorial-section-heading compact">

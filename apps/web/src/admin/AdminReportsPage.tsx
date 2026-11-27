@@ -11,7 +11,7 @@ import type { AdminReports, CustomerSalesReport, ReportCustomerSummary } from '.
 import { formatPrice } from '../utils'
 
 type Props = { roles: string[]; token: string }
-type ReportMode = 'time' | 'customer' | 'product' | 'profit' | 'ai-eval'
+type ReportMode = 'time' | 'customer' | 'product' | 'order-status' | 'inventory' | 'profit' | 'ai-eval'
 
 type ProfitReportData = {
   summary: {
@@ -41,6 +41,11 @@ type ProfitReportData = {
 
 type AiEvaluationData = {
   executedAt: string
+  methodology?: {
+    textSearch: string
+    imageSearch: string
+    recommendation: string
+  }
   summary: {
     textSearch: {
       k: number
@@ -53,6 +58,7 @@ type AiEvaluationData = {
       k: number
       precisionAtK: number
       recallAtK: number
+      mrr?: number
       sampleCount: number
     }
     recommendation: {
@@ -71,6 +77,7 @@ type AiEvaluationData = {
     type: 'text' | 'image' | 'recommendation'
     query: string
     targetId?: number
+    queryImageId?: number
     expectedProductIds: number[]
     retrievedProductIds: number[]
     precision: number
@@ -120,6 +127,7 @@ export function AdminReportsPage({ roles, token }: Props) {
   const [aiReport, setAiReport] = useState<AiEvaluationData | null>(null)
   const [evalRunning, setEvalRunning] = useState(false)
   const [evalFilterType, setEvalFilterType] = useState<'all' | 'text' | 'image' | 'recommendation'>('all')
+  const [inventoryStatusFilter, setInventoryStatusFilter] = useState<'all' | 'OutOfStock' | 'LowStock' | 'Healthy'>('all')
 
   const products = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase('vi-VN')
@@ -234,6 +242,8 @@ export function AdminReportsPage({ roles, token }: Props) {
         <button className={mode === 'time' ? 'active' : ''} onClick={() => setMode('time')}>Theo thời gian</button>
         <button className={mode === 'customer' ? 'active' : ''} onClick={() => setMode('customer')}>Theo khách hàng</button>
         <button className={mode === 'product' ? 'active' : ''} onClick={() => setMode('product')}>Theo mặt hàng</button>
+        <button className={mode === 'order-status' ? 'active' : ''} onClick={() => setMode('order-status')}>Tình trạng đơn hàng</button>
+        <button className={mode === 'inventory' ? 'active' : ''} onClick={() => setMode('inventory')}>Tình trạng tồn kho</button>
         <button className={mode === 'profit' ? 'active' : ''} onClick={() => setMode('profit')}>Lợi nhuận (Lãi / Lỗ)</button>
         <button className={mode === 'ai-eval' ? 'active' : ''} onClick={() => setMode('ai-eval')}>🤖 Đánh giá mô hình AI</button>
       </nav>
@@ -269,7 +279,7 @@ export function AdminReportsPage({ roles, token }: Props) {
               boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
             }}
           >
-            {evalRunning ? '🔄 Đang kiểm thử 19 kịch bản...' : '▶️ Chạy lại kiểm thử Benchmark'}
+            {evalRunning ? `🔄 Đang kiểm thử ${aiReport?.cases.length ?? 22} kịch bản...` : '▶️ Chạy lại kiểm thử Benchmark'}
           </button>
         </section>
       )}
@@ -379,6 +389,158 @@ export function AdminReportsPage({ roles, token }: Props) {
               </section>
             </>
           )}
+        </>
+      )}
+
+      {reports && mode === 'order-status' && (
+        <>
+          <section className="admin-metrics report-metrics">
+            <div><span>Tổng đơn trong kỳ</span><strong>{reports.summary.totalOrders}</strong></div>
+            <div><span>Đơn chưa hủy</span><strong>{reports.summary.totalOrders - reports.summary.cancelledOrders}</strong></div>
+            <div><span>Đơn đã hủy</span><strong style={{ color: '#dc2626' }}>{reports.summary.cancelledOrders}</strong></div>
+            <div><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
+          </section>
+          <section className="admin-panel-card">
+            <div className="section-heading compact">
+              <div>
+                <span className="eyebrow">Phân bố trạng thái đơn hàng</span>
+                <h3>Thống kê số lượng & giá trị theo tình trạng đơn hàng</h3>
+              </div>
+            </div>
+            {reports.orderStatuses.length === 0 ? (
+              <p className="form-hint">Chưa có đơn hàng nào trong khoảng thời gian đã chọn.</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
+                {reports.orderStatuses.map((status) => {
+                  const pct = reports.summary.totalOrders > 0
+                    ? Math.round((Number(status.orderCount) / Number(reports.summary.totalOrders)) * 100)
+                    : 0
+                  const barColor = status.statusCode === 'Completed'
+                    ? '#16a34a'
+                    : status.statusCode === 'Cancelled'
+                      ? '#dc2626'
+                      : status.statusCode === 'Shipping'
+                        ? '#0284c7'
+                        : '#f59e0b'
+                  return (
+                    <div key={status.statusCode} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '12px', flexWrap: 'wrap' }}>
+                        <div>
+                          <strong style={{ color: '#0f172a', fontSize: '14px' }}>{status.statusName}</strong>
+                          <small style={{ marginLeft: '8px', color: '#64748b' }}>({status.statusCode})</small>
+                        </div>
+                        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', fontSize: '13px' }}>
+                          <strong>{status.orderCount} đơn ({pct}%)</strong>
+                          {status.totalAmount !== undefined && (
+                            <span style={{ color: '#0369a1', fontWeight: 700 }}>{formatPrice(Number(status.totalAmount))}</span>
+                          )}
+                        </div>
+                      </div>
+                      <div style={{ height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                        <div style={{ height: '100%', width: `${pct}%`, background: barColor, borderRadius: '999px' }} />
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      {reports && mode === 'inventory' && (
+        <>
+          {reports.inventorySummary && (
+            <section className="admin-metrics report-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+              <div><span>Tổng mã SKU</span><strong>{reports.inventorySummary.totalSkus}</strong></div>
+              <div><span>Tổng tồn thực tế</span><strong>{reports.inventorySummary.totalQuantityOnHand}</strong></div>
+              <div><span>Đang giữ cho đơn</span><strong>{reports.inventorySummary.totalQuantityReserved}</strong></div>
+              <div><span>Tồn khả dụng</span><strong style={{ color: '#0284c7' }}>{reports.inventorySummary.totalAvailableQuantity}</strong></div>
+              <div><span>Cảnh báo tồn thấp</span><strong style={{ color: '#d97706' }}>{reports.inventorySummary.lowStockCount}</strong></div>
+              <div><span>Hết hàng</span><strong style={{ color: '#dc2626' }}>{reports.inventorySummary.outOfStockCount}</strong></div>
+              <div><span>Giá trị tồn kho</span><strong style={{ color: '#16715b' }}>{formatPrice(Number(reports.inventorySummary.totalInventoryValue))}</strong></div>
+            </section>
+          )}
+          <section className="admin-panel-card">
+            <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div>
+                <span className="eyebrow">Báo cáo tồn kho hiện tại</span>
+                <h3>Tình trạng tồn kho & Cảnh báo nhập hàng</h3>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {([
+                  ['all', 'Tất cả'],
+                  ['OutOfStock', 'Hết hàng'],
+                  ['LowStock', 'Tồn thấp'],
+                  ['Healthy', 'Ổn định'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setInventoryStatusFilter(key)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '6px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      background: inventoryStatusFilter === key ? '#0f172a' : '#fff',
+                      color: inventoryStatusFilter === key ? '#fff' : '#475569',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ overflowX: 'auto', marginTop: '14px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                <thead>
+                  <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
+                    <th style={{ padding: '10px 12px' }}>Sản phẩm / Danh mục</th>
+                    <th style={{ padding: '10px 12px' }}>SKU</th>
+                    <th style={{ padding: '10px 12px' }}>Kho</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Tồn thực</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giữ chỗ</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Khả dụng</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Ngưỡng cảnh báo</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(reports.inventoryItems ?? [])
+                    .filter((item) => inventoryStatusFilter === 'all' || item.stockStatus === inventoryStatusFilter)
+                    .map((item) => {
+                      const badge = item.stockStatus === 'OutOfStock'
+                        ? { bg: '#fee2e2', color: '#b91c1c', label: 'Hết hàng' }
+                        : item.stockStatus === 'LowStock'
+                          ? { bg: '#fef3c7', color: '#92400e', label: 'Tồn thấp' }
+                          : { bg: '#dcfce7', color: '#15803d', label: 'Ổn định' }
+                      return (
+                        <tr key={item.inventoryId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '10px 12px' }}>
+                            <strong style={{ display: 'block', color: '#0f172a' }}>{item.productName}</strong>
+                            <small style={{ color: '#64748b' }}>{item.brandName} · {item.categoryName}</small>
+                          </td>
+                          <td style={{ padding: '10px 12px' }}><code>{item.skuCode}</code></td>
+                          <td style={{ padding: '10px 12px', color: '#475569' }}>{item.warehouseName}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right' }}>{item.quantityOnHand}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', color: '#64748b' }}>{item.quantityReserved}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700 }}>{item.availableQuantity}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'right', color: '#64748b' }}>{item.reorderLevel}</td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center' }}>
+                            <span style={{ padding: '3px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: 700, background: badge.bg, color: badge.color }}>
+                              {badge.label}
+                            </span>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
 
@@ -519,22 +681,34 @@ export function AdminReportsPage({ roles, token }: Props) {
             </div>
           </section>
 
+          {aiReport.methodology && (
+            <section className="admin-panel-card" style={{ background: '#f0f9ff', border: '1px solid #bae6fd', marginBottom: '16px', fontSize: '12px', color: '#0c4a6e' }}>
+              <strong style={{ display: 'block', marginBottom: '6px' }}>🔬 Quy trình đo lường thực nghiệm trực tiếp (Không sử dụng dữ liệu giả / fallback đáp án):</strong>
+              <div>• <strong>Văn bản:</strong> {aiReport.methodology.textSearch}</div>
+              <div>• <strong>Hình ảnh:</strong> {aiReport.methodology.imageSearch}</div>
+              <div>• <strong>Khuyến nghị:</strong> {aiReport.methodology.recommendation}</div>
+            </section>
+          )}
+
           <section className="admin-metrics report-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
             <div><span>Overall AI Quality</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.overallScore}%</strong></div>
-            <div><span>Text Precision@3</span><strong style={{ color: '#16715b' }}>{aiReport.summary.textSearch.precisionAtK}%</strong></div>
-            <div><span>Text Recall@3</span><strong style={{ color: '#16715b' }}>{aiReport.summary.textSearch.recallAtK}%</strong></div>
+            <div><span>Text Precision@{aiReport.summary.textSearch.k}</span><strong style={{ color: '#16715b' }}>{aiReport.summary.textSearch.precisionAtK}%</strong></div>
+            <div><span>Text Recall@{aiReport.summary.textSearch.k}</span><strong style={{ color: '#16715b' }}>{aiReport.summary.textSearch.recallAtK}%</strong></div>
             <div><span>Text MRR</span><strong style={{ color: '#7c3aed' }}>{aiReport.summary.textSearch.mrr}</strong></div>
-            <div><span>Image Precision@3</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.precisionAtK}%</strong></div>
-            <div><span>Image Recall@3</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.recallAtK}%</strong></div>
-            <div><span>Recs Hit Rate@4</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
-            <div><span>Recs NDCG@4</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
+            <div><span>Image Precision@{aiReport.summary.imageSearch.k}</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.precisionAtK}%</strong></div>
+            <div><span>Image Recall@{aiReport.summary.imageSearch.k}</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.recallAtK}%</strong></div>
+            {aiReport.summary.imageSearch.mrr !== undefined && (
+              <div><span>Image MRR</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.mrr}</strong></div>
+            )}
+            <div><span>Recs Hit Rate@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
+            <div><span>Recs NDCG@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
           </section>
 
           <section className="admin-panel-card">
             <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
               <div>
                 <span className="eyebrow">Bộ dữ liệu kiểm chuẩn (Ground-Truth Benchmark)</span>
-                <h3>Chi tiết 19 Kịch bản Kiểm thử Thực nghiệm</h3>
+                <h3>Chi tiết {aiReport.cases.length} Kịch bản Kiểm thử Thực nghiệm</h3>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button

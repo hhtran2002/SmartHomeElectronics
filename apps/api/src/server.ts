@@ -4,7 +4,10 @@ import express from 'express'
 import { getPool } from './config/database.js'
 import { adminDashboardRouter } from './routes/adminDashboard.js'
 import { adminAiRouter } from './routes/adminAi.js'
+import { adminCategoriesRouter } from './routes/adminCategories.js'
 import { adminCodRemittancesRouter } from './routes/adminCodRemittances.js'
+import { adminSettingsRouter } from './routes/adminSettings.js'
+import { getPublicSettings } from './controllers/adminSettingsController.js'
 import { aiAssistantRouter } from './routes/aiAssistant.js'
 import { adminInventoryRouter } from './routes/adminInventory.js'
 import { adminOrdersRouter } from './routes/adminOrders.js'
@@ -52,6 +55,7 @@ app.get('/api/health', async (_request, response, next) => {
 app.use('/api/products', productsRouter)
 app.use('/api/ai', aiAssistantRouter)
 app.use('/api/categories', categoriesRouter)
+app.get('/api/settings/public', getPublicSettings)
 app.use('/api/brands', brandsRouter)
 app.use('/api/cart', cartRouter)
 app.use('/api/orders', ordersRouter)
@@ -63,6 +67,8 @@ app.use('/api/shipper', shipperRouter)
 app.use('/api/warehouse/deliveries', warehouseDeliveriesRouter)
 app.use('/api/admin/dashboard', adminDashboardRouter)
 app.use('/api/admin/ai', adminAiRouter)
+app.use('/api/admin/categories', adminCategoriesRouter)
+app.use('/api/admin/settings', adminSettingsRouter)
 app.use('/api/admin/cod-remittances', adminCodRemittancesRouter)
 app.use('/api/admin/inventory', adminInventoryRouter)
 app.use('/api/admin/orders', adminOrdersRouter)

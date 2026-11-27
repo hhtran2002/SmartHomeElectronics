@@ -9,6 +9,7 @@ export type ProductFilters = {
   page: number
   pageSize: number
   onSale?: boolean
+  attributes?: Record<string, string>
 }
 
 export type ProductListResult = {
@@ -21,7 +22,7 @@ export type ProductListResult = {
 export async function getProductList(filters: ProductFilters): Promise<ProductListResult> {
   const offset = (filters.page - 1) * filters.pageSize
   const pool = await getPool()
-  const result = await pool
+  const request = pool
     .request()
     .input('search', sql.NVarChar(255), `%${filters.search}%`)
     .input('category', sql.VarChar(200), filters.category)
@@ -31,7 +32,82 @@ export async function getProductList(filters: ProductFilters): Promise<ProductLi
     .input('offset', sql.Int, offset)
     .input('pageSize', sql.Int, filters.pageSize)
     .input('onSale', sql.Bit, filters.onSale ? 1 : 0)
-    .query(`
+
+  const attributeClauses: string[] = []
+  const attrEntries = Object.entries(filters.attributes ?? {})
+    .filter(([key, val]) => Number.isInteger(Number(key)) && Number(key) > 0 && String(val ?? '').trim() !== '')
+    .slice(0, 12)
+
+  attrEntries.forEach(([attrIdStr, rawVal], idx) => {
+    const attrId = Number(attrIdStr)
+    const val = String(rawVal).trim()
+    const idParam = `attrId_${idx}`
+    request.input(idParam, sql.BigInt, attrId)
+
+    if (val === 'true' || val === 'false' || val === 'Có' || val === 'Không') {
+      const boolParam = `attrBool_${idx}`
+      request.input(boolParam, sql.Bit, (val === 'true' || val === 'Có') ? 1 : 0)
+      attributeClauses.push(`
+        EXISTS (
+          SELECT 1 FROM dbo.ProductAttributeValue pav
+          WHERE pav.ProductId = p.ProductId
+            AND pav.AttributeId = @${idParam}
+            AND pav.ValueBoolean = @${boolParam}
+        )
+      `)
+      return
+    }
+
+    const rangeMatch = val.match(/^(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)$/)
+    if (rangeMatch) {
+      const minParam = `attrMin_${idx}`
+      const maxParam = `attrMax_${idx}`
+      request.input(minParam, sql.Decimal(18, 2), Number(rangeMatch[1]))
+      request.input(maxParam, sql.Decimal(18, 2), Number(rangeMatch[2]))
+      attributeClauses.push(`
+        EXISTS (
+          SELECT 1 FROM dbo.ProductAttributeValue pav
+          WHERE pav.ProductId = p.ProductId
+            AND pav.AttributeId = @${idParam}
+            AND pav.ValueNumber >= @${minParam}
+            AND pav.ValueNumber <= @${maxParam}
+        )
+      `)
+      return
+    }
+
+    const numericVal = Number(val)
+    if (/^\d+(?:\.\d+)?$/.test(val) && Number.isFinite(numericVal)) {
+      const numParam = `attrNum_${idx}`
+      request.input(numParam, sql.Decimal(18, 2), numericVal)
+      attributeClauses.push(`
+        EXISTS (
+          SELECT 1 FROM dbo.ProductAttributeValue pav
+          WHERE pav.ProductId = p.ProductId
+            AND pav.AttributeId = @${idParam}
+            AND pav.ValueNumber = @${numParam}
+        )
+      `)
+      return
+    }
+
+    const textParam = `attrText_${idx}`
+    request.input(textParam, sql.NVarChar(500), val)
+    attributeClauses.push(`
+      EXISTS (
+        SELECT 1 FROM dbo.ProductAttributeValue pav
+        WHERE pav.ProductId = p.ProductId
+          AND pav.AttributeId = @${idParam}
+          AND pav.ValueText = @${textParam}
+      )
+    `)
+  })
+
+  const attrSql = attributeClauses.length > 0
+    ? attributeClauses.map((clause) => `AND ${clause}`).join('\n')
+    : ''
+
+  const result = await request.query(`
       WITH ProductList AS (
         SELECT
           p.ProductId AS id,
@@ -146,6 +222,7 @@ export async function getProductList(filters: ProductFilters): Promise<ProductLi
               ELSE sku.Price
             END
           ) <= @maxPrice)
+          ${attrSql}
       )
       SELECT
         p.*,
