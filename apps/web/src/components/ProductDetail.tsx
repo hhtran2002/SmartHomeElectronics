@@ -10,6 +10,7 @@ type Props = {
   loading: boolean
   product: Product | null
   onAddToCart: (product: Product) => void
+  onBuyNow?: (product: Product) => void
   onBack: () => void
   token: string
   onReviewSubmitted: () => void
@@ -122,7 +123,7 @@ function QuestionNode({ question, onReply }: {
   )
 }
 
-export function ProductDetail({ error, loading, product, onAddToCart, onBack, token, onReviewSubmitted }: Props) {
+export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, onBack, token, onReviewSubmitted }: Props) {
   const images = useMemo(() => product?.images ?? [], [product])
   const [selectedImageUrl, setSelectedImageUrl] = useState('')
   const [reviewRating, setReviewRating] = useState(5)
@@ -370,8 +371,12 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBack, to
               className="secondary"
               disabled={!canBuy}
               onClick={() => {
-                onAddToCart(productToAddToCart)
-                window.location.hash = '#/cart'
+                if (onBuyNow) {
+                  onBuyNow(productToAddToCart)
+                } else {
+                  onAddToCart(productToAddToCart)
+                  window.location.hash = '#/checkout'
+                }
               }}
             >
               Mua ngay

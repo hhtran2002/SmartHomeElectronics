@@ -258,6 +258,10 @@ export function createOrder(payload: CheckoutPayload, token?: string) {
   return postJsonWithToken<OrderResponse>('/api/orders', token, payload)
 }
 
+export function retryVnpayPayment(orderCode: string, token: string) {
+  return postJsonWithToken<{ data: { paymentUrl: string } }>(`/api/orders/${encodeURIComponent(orderCode)}/vnpay-url`, token, {})
+}
+
 export function getPaymentMethods() {
   return getJson<{ data: PaymentMethod[] }>('/api/payment-methods')
 }

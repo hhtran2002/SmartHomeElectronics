@@ -24,6 +24,7 @@ import { cartRouter } from './routes/cart.js'
 import { categoriesRouter } from './routes/categories.js'
 import { ordersRouter } from './routes/orders.js'
 import { paymentMethodsRouter } from './routes/paymentMethods.js'
+import { paymentsRouter } from './routes/payments.js'
 import { productsRouter } from './routes/products.js'
 import { customerProfileRouter } from './routes/customerProfile.js'
 import { locationsRouter } from './routes/locations.js'
@@ -60,6 +61,7 @@ app.use('/api/brands', brandsRouter)
 app.use('/api/cart', cartRouter)
 app.use('/api/orders', ordersRouter)
 app.use('/api/payment-methods', paymentMethodsRouter)
+app.use('/api/payments', paymentsRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/profile', customerProfileRouter)
 app.use('/api/locations', locationsRouter)

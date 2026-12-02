@@ -163,7 +163,10 @@ async function loadProductsByIds(
 /**
  * Item-to-Item Content-based Recommendation (Qdrant Cosine Similarity ưu tiên cùng danh mục + SQL price proximity fallback)
  */
-export async function getSimilarProducts(productId: number, limit = 4): Promise<RecommendedProduct[]> {
+export async function getSimilarProducts(rawProductId: number | string, limit = 4): Promise<RecommendedProduct[]> {
+  // SQL Server BIGINT arrives as a string; Qdrant point IDs must be numbers.
+  const productId = Number(rawProductId)
+  if (!Number.isInteger(productId) || productId <= 0) return []
   const pool = await getPool()
   const currentProdRes = await pool.request()
     .input('productId', sql.BigInt, productId)

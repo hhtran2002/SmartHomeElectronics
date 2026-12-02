@@ -252,3 +252,112 @@ export async function assignSerialsForOrder(
       `)
   }
 }
+
+type TxRequestFactory = () => InstanceType<typeof sql.Request>
+
+/**
+ * Giá vốn đích danh (specific identification): chọn serial InStock theo FIFO, trong CÙNG transaction
+ * với phiếu xuất, đánh dấu Sold và trả về tổng giá vốn thực tế của các serial đó.
+ * Số lượng chưa có serial (dữ liệu cũ nhập trước khi có serial) được tính theo giá bình quân dự phòng.
+ */
+export async function allocateSerialsInTransaction(
+  tx: TxRequestFactory,
+  params: {
+    warehouseId: number
+    skuId: number
+    quantity: number
+    fallbackUnitCost: number
+    orderId: number
+    orderDetailId: number
+    soldPrice: number
+  },
+) {
+  const picked = await tx()
+    .input('warehouseId', sql.BigInt, params.warehouseId)
+    .input('skuId', sql.BigInt, params.skuId)
+    .input('qty', sql.Int, params.quantity)
+    .query(`
+      SELECT TOP (@qty) SerialId, CostPrice
+      FROM dbo.ProductSerial WITH (UPDLOCK, ROWLOCK, READPAST)
+      WHERE SkuId = @skuId AND WarehouseId = @warehouseId AND Status = 'InStock'
+      ORDER BY SerialId ASC
+    `)
+
+  let serialCost = 0
+  for (const row of picked.recordset) {
+    serialCost += Number(row.CostPrice)
+    await tx()
+      .input('serialId', sql.BigInt, row.SerialId)
+      .input('orderId', sql.BigInt, params.orderId)
+      .input('detailId', sql.BigInt, params.orderDetailId)
+      .input('price', sql.Decimal(18, 2), params.soldPrice)
+      .query(`
+        UPDATE dbo.ProductSerial
+        SET Status = 'Sold', OrderId = @orderId, OrderDetailId = @detailId,
+            SoldPrice = @price, SoldAt = SYSDATETIME(), UpdatedAt = SYSDATETIME()
+        WHERE SerialId = @serialId
+      `)
+  }
+
+  const missing = params.quantity - picked.recordset.length
+  const totalCost = serialCost + missing * params.fallbackUnitCost
+  return { totalCost, serialCount: picked.recordset.length, missingSerialCount: missing }
+}
+
+/** Xuất thủ công (hủy, hỏng, điều chỉnh...): lấy serial FIFO, đánh dấu WrittenOff, trả về tổng giá vốn thực. */
+export async function writeOffSerialsInTransaction(
+  tx: TxRequestFactory,
+  params: { warehouseId: number; skuId: number; quantity: number; fallbackUnitCost: number },
+) {
+  const picked = await tx()
+    .input('warehouseId', sql.BigInt, params.warehouseId)
+    .input('skuId', sql.BigInt, params.skuId)
+    .input('qty', sql.Int, params.quantity)
+    .query(`
+      SELECT TOP (@qty) SerialId, CostPrice
+      FROM dbo.ProductSerial WITH (UPDLOCK, ROWLOCK, READPAST)
+      WHERE SkuId = @skuId AND WarehouseId = @warehouseId AND Status = 'InStock'
+      ORDER BY SerialId ASC
+    `)
+
+  let serialCost = 0
+  for (const row of picked.recordset) {
+    serialCost += Number(row.CostPrice)
+    await tx()
+      .input('serialId', sql.BigInt, row.SerialId)
+      .query(`UPDATE dbo.ProductSerial SET Status = 'WrittenOff', UpdatedAt = SYSDATETIME() WHERE SerialId = @serialId`)
+  }
+  const missing = params.quantity - picked.recordset.length
+  return { totalCost: serialCost + missing * params.fallbackUnitCost }
+}
+
+/** Khách trả hàng: trả đúng các serial đã bán của dòng đơn về kho, trả về giá vốn thực của chúng. */
+export async function restoreSerialsForReturnInTransaction(
+  tx: TxRequestFactory,
+  params: { orderDetailId: number; quantity: number; fallbackUnitCost: number },
+) {
+  const picked = await tx()
+    .input('detailId', sql.BigInt, params.orderDetailId)
+    .input('qty', sql.Int, params.quantity)
+    .query(`
+      SELECT TOP (@qty) SerialId, CostPrice
+      FROM dbo.ProductSerial WITH (UPDLOCK, ROWLOCK)
+      WHERE OrderDetailId = @detailId AND Status = 'Sold'
+      ORDER BY SerialId DESC
+    `)
+
+  let serialCost = 0
+  for (const row of picked.recordset) {
+    serialCost += Number(row.CostPrice)
+    await tx()
+      .input('serialId', sql.BigInt, row.SerialId)
+      .query(`
+        UPDATE dbo.ProductSerial
+        SET Status = 'InStock', OrderId = NULL, OrderDetailId = NULL,
+            SoldPrice = NULL, SoldAt = NULL, UpdatedAt = SYSDATETIME()
+        WHERE SerialId = @serialId
+      `)
+  }
+  const missing = params.quantity - picked.recordset.length
+  return { totalCost: serialCost + missing * params.fallbackUnitCost }
+}

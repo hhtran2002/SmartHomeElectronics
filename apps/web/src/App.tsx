@@ -6,6 +6,7 @@ import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { useAuth } from './hooks/useAuth'
 import { useCart } from './hooks/useCart'
+import { makeCartItem } from './cart'
 import { AdminDashboardPage } from './admin/AdminDashboardPage'
 import { AdminCategoriesPage } from './admin/AdminCategoriesPage'
 import { AdminCodRemittancesPage } from './admin/AdminCodRemittancesPage'
@@ -22,6 +23,7 @@ import { AdminSerialsPage } from './admin/AdminSerialsPage'
 import { CartPage } from './components/CartPage'
 import { CheckoutAuthGate } from './components/CheckoutAuthGate'
 import { CheckoutPage } from './components/CheckoutPage'
+import { PaymentResultPage } from './components/PaymentResultPage'
 import { HomePage } from './pages/HomePage'
 import { AdminOrdersPage } from './pages/AdminOrdersPage'
 import { LoginPage } from './pages/LoginPage'
@@ -38,6 +40,7 @@ import { WarehouseLayout } from './warehouse/WarehouseLayout'
 import { featureFlags } from './featureFlags'
 import type {
   Brand,
+  CartItem,
   Category,
   CheckoutPayload,
   OrderResponse,
@@ -80,6 +83,7 @@ function App() {
   const cart = useCart(auth.token)
   const [selectedCartSkuIds, setSelectedCartSkuIds] = useState<number[]>([])
   const cartSelectionInitialized = useRef(false)
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null)
   const [brands, setBrands] = useState<Brand[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [checkoutError, setCheckoutError] = useState('')
@@ -99,8 +103,8 @@ function App() {
   const [total, setTotal] = useState(0)
 
   const checkoutItems = useMemo(
-    () => cart.cartItems.filter((item) => selectedCartSkuIds.includes(item.skuId)),
-    [cart.cartItems, selectedCartSkuIds],
+    () => (buyNowItem ? [buyNowItem] : cart.cartItems.filter((item) => selectedCartSkuIds.includes(item.skuId))),
+    [buyNowItem, cart.cartItems, selectedCartSkuIds],
   )
 
   useEffect(() => {
@@ -112,13 +116,16 @@ function App() {
     }
     if (!cartSelectionInitialized.current) {
       cartSelectionInitialized.current = true
-      setSelectedCartSkuIds([...existingIds])
       return
     }
     setSelectedCartSkuIds((current) => current.filter((skuId) => existingIds.has(skuId)))
   }, [cart.cartItems])
 
   const baseHash = hash.split('?')[0]
+
+  useEffect(() => {
+    if (baseHash === '#/cart') setBuyNowItem(null)
+  }, [baseHash])
   const selectedSlug = useMemo(() => {
     const match = baseHash.match(/^#\/products\/(.+)$/)
     return match ? decodeURIComponent(match[1]) : ''
@@ -200,6 +207,12 @@ function App() {
     cart.addToCart(product)
   }
 
+  function buyNow(product: Product) {
+    setCreatedOrder(null)
+    setBuyNowItem(makeCartItem(product))
+    window.location.hash = '#/checkout'
+  }
+
   async function handleCheckoutSubmit(event: FormEvent) {
     event.preventDefault()
     setCheckoutError('')
@@ -216,8 +229,14 @@ function App() {
 
     try {
       const order = await createOrder(payload, auth.token)
+      if (order.data.paymentUrl) {
+        if (!buyNowItem) cart.removeItems(selectedCartSkuIds)
+        window.location.href = order.data.paymentUrl
+        return
+      }
       setCreatedOrder(order.data)
-      cart.removeItems(selectedCartSkuIds)
+      if (buyNowItem) setBuyNowItem(null)
+      else cart.removeItems(selectedCartSkuIds)
       setSelectedCartSkuIds([])
       setCheckoutForm(initialCheckoutForm)
       setSelectedPaymentMethodId(1)
@@ -264,6 +283,7 @@ function App() {
         loading={detailLoading}
         product={detail}
         onAddToCart={addToCart}
+        onBuyNow={buyNow}
         token={auth.token}
         onReviewSubmitted={reloadDetail}
       />
@@ -397,6 +417,9 @@ function App() {
         onNameChanged={(fullName, email) => auth.updateUser({ fullName, email })}
       />
     )
+  } else if (baseHash === '#/payment/result') {
+    activePage = 'cart'
+    page = <PaymentResultPage hash={hash} token={auth.token ?? ''} />
   } else if (hash === '#/admin' || hash === '#/admin/dashboard') {
     activePage = 'admin'
     page = (

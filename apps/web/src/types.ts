@@ -324,6 +324,7 @@ export type OrderResponse = {
     orderStatusCode: string
     paymentInstruction: string
     paymentQrUrl: string | null
+    paymentUrl?: string | null
     bankAccount: {
       bankCode: string
       accountNumber: string

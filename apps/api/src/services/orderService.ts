@@ -56,7 +56,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput) {
         FROM dbo.PaymentMethod
         WHERE PaymentMethodId = @paymentMethodId
           AND Status = 'Active'
-          AND MethodCode IN ('COD', 'BANK_TRANSFER')
+          AND MethodCode IN ('COD', 'VNPAY')
       `)
 
     const paymentMethod = paymentMethodResult.recordset[0] as PaymentMethodSnapshot | undefined
@@ -518,6 +518,7 @@ export async function confirmBankTransferPayment(orderId: number, transactionCod
 
 function buildPaymentInstruction(methodCode: string, orderCode: string, amount: number) {
   if (methodCode === 'COD') return 'Thanh toán tiền mặt khi nhận hàng. Đơn không cần thanh toán trước.'
+  if (methodCode === 'VNPAY') return 'Bạn sẽ được chuyển sang cổng VNPay để thanh toán. Đơn tự động xác nhận khi thanh toán thành công.'
   if (methodCode === 'BANK_TRANSFER') {
     const bank = getBankAccount()
     if (!bank) return `Chuyển khoản ${amount.toLocaleString('vi-VN')}đ với nội dung ${orderCode}. Quản trị viên sẽ đối chiếu tài khoản và xác nhận.`

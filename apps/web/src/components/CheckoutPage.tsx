@@ -267,12 +267,14 @@ function chooseAddress(address: CustomerAddress, change: Props['onCheckoutChange
 function describePaymentMethod(methodCode: string) {
   if (methodCode === 'COD') return 'Thanh toán tiền mặt khi nhận hàng.'
   if (methodCode === 'BANK_TRANSFER') return 'Quét VietQR để chuyển khoản, sau đó admin kiểm tra tài khoản và xác nhận.'
+  if (methodCode === 'VNPAY') return 'Thanh toán online qua cổng VNPay (sandbox), tự động xác nhận.'
   return 'Phương thức thanh toán không được hỗ trợ.'
 }
 
 function describeSelectedPayment(methodCode: string) {
   if (methodCode === 'COD') return 'Đơn được xử lý ngay. Khi giao xong, admin xác nhận đơn hoàn thành và đã thu tiền.'
   if (methodCode === 'BANK_TRANSFER') return 'Đơn ở trạng thái chờ thanh toán. Admin đối chiếu đúng số tiền và nội dung rồi xác nhận thủ công.'
+  if (methodCode === 'VNPAY') return 'Sau khi đặt hàng bạn được chuyển sang VNPay. Thanh toán thành công đơn sẽ tự động được xác nhận.'
   return 'Phương thức thanh toán không được hỗ trợ.'
 }
 
