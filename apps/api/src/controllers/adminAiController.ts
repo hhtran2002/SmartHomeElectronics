@@ -35,12 +35,14 @@ export async function reindexCatalogImages(_request: Request, response: Response
 }
 
 let cachedEvaluationReport: any = null
+let evaluationInFlight: Promise<any> | null = null
 
 export async function getAiEvaluationReport(_request: Request, response: Response, next: NextFunction) {
   try {
     const { runAiEvaluation } = await import('../services/aiEvaluationService.js')
     if (!cachedEvaluationReport) {
-      cachedEvaluationReport = await runAiEvaluation()
+      evaluationInFlight ??= runAiEvaluation().finally(() => { evaluationInFlight = null })
+      cachedEvaluationReport = await evaluationInFlight
     }
     response.json({ data: cachedEvaluationReport })
   } catch (error) {

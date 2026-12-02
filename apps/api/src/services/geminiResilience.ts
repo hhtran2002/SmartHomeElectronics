@@ -56,11 +56,17 @@ export async function retryGeminiOperation<T>(operation: () => Promise<T>) {
   }
 }
 
+const unavailableUntil = new Map<string, number>()
+const cooldownMs = 60_000
+
 export async function runWithChatModelFallback<T>(operation: (model: string) => Promise<T>) {
-  const models = [
+  const allModels = [
     process.env.GEMINI_CHAT_MODEL?.trim() || defaultChatModel,
     process.env.GEMINI_FALLBACK_MODEL?.trim() || defaultFallbackModel,
   ].filter((model, index, items) => model && items.indexOf(model) === index)
+  // Bỏ qua model đang lỗi trong 60s để không phải retry chậm mỗi request
+  const healthy = allModels.filter((model) => (unavailableUntil.get(model) ?? 0) <= Date.now())
+  const models = healthy.length ? healthy : allModels
 
   let lastError: unknown
   for (const model of models) {
@@ -69,6 +75,7 @@ export async function runWithChatModelFallback<T>(operation: (model: string) => 
     } catch (error) {
       lastError = error
       if (!isRetryable(error)) throw error
+      unavailableUntil.set(model, Date.now() + cooldownMs)
       console.warn(`Gemini model ${model} is temporarily unavailable; trying fallback if configured.`)
     }
   }

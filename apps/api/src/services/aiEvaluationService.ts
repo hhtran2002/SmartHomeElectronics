@@ -171,8 +171,7 @@ export async function runAiEvaluation(): Promise<EvaluationReport> {
 
   // --- A. ĐÁNH GIÁ TÌM KIẾM VĂN BẢN (Text Search: Hybrid LLM + Structured Attributes + Qdrant RRF) ---
   const K_TEXT = 3
-  const textResults: EvaluationTestCase[] = []
-  for (const tc of TEXT_TEST_CASES) {
+  const textResults: EvaluationTestCase[] = await Promise.all(TEXT_TEST_CASES.map(async (tc) => {
     let retrievedIds: number[] = []
     try {
       const hybridRes = await hybridProductSearch(tc.query, K_TEXT)
@@ -182,10 +181,10 @@ export async function runAiEvaluation(): Promise<EvaluationReport> {
       retrievedIds = []
     }
 
-    textResults.push({
+    return {
       id: tc.id,
       name: `Tìm kiếm: "${tc.query}"`,
-      type: 'text',
+      type: 'text' as const,
       query: tc.query,
       expectedProductIds: tc.expected,
       retrievedProductIds: retrievedIds,
@@ -193,8 +192,8 @@ export async function runAiEvaluation(): Promise<EvaluationReport> {
       recall: calcRecallAtK(retrievedIds, tc.expected, K_TEXT),
       reciprocalRank: calcMRR(retrievedIds, tc.expected),
       hit: calcHitRateAtK(retrievedIds, tc.expected, K_TEXT),
-    })
-  }
+    }
+  }))
 
   evaluatedCases.push(...textResults)
   const avgPrecText = Number((textResults.reduce((acc, c) => acc + c.precision, 0) / textResults.length).toFixed(4))
