@@ -101,10 +101,9 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
         <section className="editorial-section editorial-categories">
           <header className="editorial-section-heading">
             <div>
-              <p>Khám phá theo không gian</p>
-              <h2>Mọi thứ ngôi nhà cần,<br />được chọn lọc kỹ hơn.</h2>
+              <h2>Khám Phá Theo Không Gian</h2>
             </div>
-            <a href="#/products">Xem tất cả sản phẩm <span>→</span></a>
+            <a href="#/products">Xem tất cả sản phẩm </a>
           </header>
 
           <div className="editorial-category-list">
@@ -115,7 +114,6 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
                 <a href={href} key={category.slug}>
                   <span>0{index + 1}</span>
                   <div><small>{category.label}</small><strong>{category.title}</strong></div>
-                  <b>↗</b>
                 </a>
               )
             })}
@@ -125,10 +123,9 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
         <section className="editorial-section editorial-deals">
           <header className="editorial-section-heading compact">
             <div>
-              <p>Giá tốt hôm nay</p>
-              <h2>Ưu đãi đáng chú ý</h2>
+              <h2>Ưu Đãi Hôm Nay</h2>
             </div>
-            <a href="#/sale">Xem tất cả ưu đãi <span>→</span></a>
+            <a href="#/sale">Xem tất cả ưu đãi </a>
           </header>
 
           {loading ? (
@@ -151,7 +148,7 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
             <span>
               Chỉ cần mô tả căn phòng, thói quen và ngân sách. AA Smart sẽ rút gọn hàng trăm lựa chọn thành vài gợi ý thực sự phù hợp.
             </span>
-            <a href="#/products">Thử tìm kiếm thông minh <b>→</b></a>
+            <a href="#/products">Thử tìm kiếm thông minh </a>
           </div>
           <div className="editorial-ai-example">
             <small>BẠN CÓ THỂ HỎI</small>
@@ -176,7 +173,7 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
                 </h2>
                 <small style={{ color: '#64748b', fontSize: '13px' }}>{personalized.reason}</small>
               </div>
-              <a href="#/products">Xem thêm sản phẩm <span>→</span></a>
+              <a href="#/products">Xem thêm sản phẩm</a>
             </header>
             <div className="editorial-product-row">
               {personalized.products.map((product) => (
@@ -189,10 +186,9 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
         <section className="editorial-section editorial-new">
           <header className="editorial-section-heading compact">
             <div>
-              <p>Được quan tâm nhiều</p>
-              <h2>Lựa chọn của khách hàng</h2>
+              <h2>Lựa Chọn Của Khách Hàng</h2>
             </div>
-            <a href="#/products">Mở catalog <span>→</span></a>
+            <a href="#/products">Mở danh mục </a>
           </header>
           {loading ? (
             <div className="editorial-loading">Đang tải sản phẩm…</div>

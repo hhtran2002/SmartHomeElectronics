@@ -13,8 +13,7 @@ export function Hero({ search, onSearchChange, onSubmit, imageUrl }: HeroProps) 
   return (
     <section className="editorial-hero">
       <div className="editorial-hero-copy">
-        <p className="editorial-kicker">Thiết bị cho đời sống hiện đại</p>
-        <h1><span>Chọn công nghệ</span><span>phù hợp với</span><span>cách bạn sống.</span></h1>
+        <h1 className="editorial-kicker">Không Gian Hiện Đại</h1>
         <p className="editorial-lead">
           Những thiết bị gia dụng đáng tin cậy, được tuyển chọn rõ ràng và giao lắp tận nơi.
         </p>
@@ -47,15 +46,8 @@ export function Hero({ search, onSearchChange, onSubmit, imageUrl }: HeroProps) 
         {imageUrl ? (
           <img src={imageUrl} alt="Sản phẩm điện tử gia dụng nổi bật" />
         ) : (
-          <div className="editorial-visual-placeholder"><span>AA Smart</span><strong>Home essentials</strong></div>
+          <div className="editorial-visual-placeholder"><span>AA Smart</span></div>
         )}
-        <div className="editorial-visual-caption">
-          <div>
-            <span>Bộ sưu tập tháng 8</span>
-            <strong>Công nghệ tốt hơn cho ngôi nhà</strong>
-          </div>
-          <span className="editorial-arrow">↗</span>
-        </div>
       </a>
     </section>
   )
