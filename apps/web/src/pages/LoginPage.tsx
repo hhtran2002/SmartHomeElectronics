@@ -33,11 +33,10 @@ export function LoginPage({ onLoginSuccess, registerHref = '#/register' }: Props
     <main className="auth-page auth-page-editorial">
       <section className="auth-editorial-shell">
         <aside className="auth-story">
-          <span className="auth-story-index">AA / 01</span>
           <div>
             <span className="eyebrow">Tài khoản khách hàng</span>
-            <h1>Mua sắm liền mạch.<br />Theo dõi dễ dàng.</h1>
-            <p>Đăng nhập để tiếp tục đơn hàng đang chọn và quản lý mọi thông tin mua sắm tại một nơi.</p>
+            <h2 style={{color: '#ffffff'}}>Mua Sắm Liền Mạch<br />Theo Dõi Dễ Dàng</h2>
+            <p>Đăng nhập để tiếp tục.</p>
           </div>
           <ul>
             <li><span>01</span> Giữ nguyên giỏ hàng hiện tại</li>
@@ -51,7 +50,7 @@ export function LoginPage({ onLoginSuccess, registerHref = '#/register' }: Props
           <header>
             <span className="eyebrow">Đăng nhập</span>
             <h2>Chào mừng quay lại.</h2>
-            <p>Nhập thông tin tài khoản AA Smart của bạn.</p>
+            <p>Nhập thông tin để đăng nhập tài khoản của bạn.</p>
           </header>
           <label>
             <span>Email hoặc số điện thoại</span>

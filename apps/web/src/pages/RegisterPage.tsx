@@ -35,10 +35,8 @@ export function RegisterPage({ onRegisterSuccess, loginHref = '#/login' }: Props
     <main className="auth-page auth-page-editorial">
       <section className="auth-editorial-shell">
         <aside className="auth-story">
-          <span className="auth-story-index">AA / 02</span>
           <div>
-            <span className="eyebrow">Thành viên AA Smart</span>
-            <h1>Một tài khoản.<br />Trọn hành trình mua sắm.</h1>
+            <h2 style={{color: '#ffffff'}}>Đăng Ký Dễ Dàng<br />Mua Sắm Tiện Lợi</h2>
             <p>Tạo tài khoản để đặt hàng, theo dõi giao nhận và nhận hỗ trợ sau bán hàng thuận tiện hơn.</p>
           </div>
           <ul>

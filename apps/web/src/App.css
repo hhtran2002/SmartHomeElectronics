@@ -296,14 +296,14 @@ h2 { color: var(--ink); font-size: clamp(30px,4vw,44px); letter-spacing: -.04em;
 .payment-method-list small { color: var(--muted); font-weight: 600; line-height: 1.45; margin-top: 3px; }
 .form-error { background: #fef2f2; border: 1px solid #fecaca; border-radius: 14px; color: #b91c1c; margin: 0; padding: 12px 14px; }
 .auth-page-editorial {
-  --auth-green: #16624f;
+  --auth-green: #183D34;
   --auth-ink: #171916;
   --auth-muted: #696c66;
   --auth-line: #dedfd9;
   background: #fff;
   max-width: none;
   overflow-x: hidden;
-  padding: 68px 24px 110px;
+  padding: 5px 24px 110px;
 }
 .auth-editorial-shell {
   border: 1px solid var(--auth-line);
@@ -400,7 +400,7 @@ h2 { color: var(--ink); font-size: clamp(30px,4vw,44px); letter-spacing: -.04em;
 .auth-editorial-form footer a { color: var(--auth-green); font-weight: 900; }
 .auth-editorial-form .form-error { border-radius: 0; font-size: 12px; }
 @media (max-width: 850px) {
-  .auth-page-editorial { padding: 36px 16px 70px; }
+  .auth-page-editorial { padding: 0px 16px 70px; }
   .auth-editorial-shell { grid-template-columns: 1fr; }
   .auth-story { gap: 30px; min-height: 430px; padding: 36px; }
   .auth-story ul { margin: 0; }
@@ -432,12 +432,12 @@ h2 { color: var(--ink); font-size: clamp(30px,4vw,44px); letter-spacing: -.04em;
   text-align: center;
   width: 100%;
 }
-.checkout-auth-card .eyebrow { background: transparent; color: #16624f; padding: 0; }
+.checkout-auth-card .eyebrow { background: transparent; color: #183D34; padding: 0; }
 .checkout-auth-icon {
   align-items: center;
-  border: 1px solid #16624f;
+  border: 1px solid #183D34;
   border-radius: 50%;
-  color: #16624f;
+  color: #183D34;
   display: flex;
   font-size: 24px;
   height: 54px;
