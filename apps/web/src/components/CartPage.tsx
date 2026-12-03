@@ -62,8 +62,8 @@ export function CartPage({
     <main className="cart-page commerce-flow-page">
       <section className="section-heading flow-intro">
         <div>
-          <span className="eyebrow">01 — Giỏ hàng</span>
-          <h1>Những món<br />bạn đã chọn.</h1>
+          <span className="eyebrow">GIỎ HÀNG</span>
+          <h1>Những món bạn đã chọn.</h1>
           <p>Chọn riêng những sản phẩm bạn muốn mua trong lần đặt hàng này.</p>
         </div>
         {items.length > 0 && <button className="flow-text-button" onClick={onClearCart}>Xóa tất cả</button>}
