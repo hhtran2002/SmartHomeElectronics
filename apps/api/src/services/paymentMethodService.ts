@@ -16,7 +16,7 @@ export async function getActivePaymentMethods(): Promise<PaymentMethodDto[]> {
       MethodName AS methodName,
       Status AS status
     FROM dbo.PaymentMethod
-    WHERE Status = 'Active' AND MethodCode IN ('COD', 'BANK_TRANSFER')
+    WHERE Status = 'Active' AND MethodCode IN ('COD', 'VNPAY')
     ORDER BY PaymentMethodId
   `)
 

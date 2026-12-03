@@ -1,4 +1,5 @@
 import { getPool, sql } from '../config/database.js'
+import { allocateSerialsInTransaction, createSerialsForStockIn, writeOffSerialsInTransaction } from './productSerialService.js'
 
 type StockInInput = {
   warehouseId: number
@@ -246,6 +247,7 @@ async function confirmOrderExportInternal(orderId: number, userId: number, requi
         SELECT
           sod.OrderDetailId,
           sod.SkuId,
+          sod.UnitPrice,
           oir.OrderInventoryReservationId,
           oir.InventoryId,
           i.WarehouseId,
@@ -292,12 +294,23 @@ async function confirmOrderExportInternal(orderId: number, userId: number, requi
     const receiptIds = new Map<number, number>()
     for (const item of allocations.recordset) {
       const quantity = Number(item.QuantityToExport)
-      const unitCost = Number(item.AverageUnitCost)
       if (quantity < 1 || Number(item.QuantityOnHand) < quantity || Number(item.QuantityReserved) < quantity) {
         throw new Error(`Tồn kho của SKU ${item.SkuId} không khớp với lượng đang giữ.`)
       }
 
       const warehouseId = Number(item.WarehouseId)
+      // Giá vốn đích danh theo serial (FIFO); chỉ dùng bình quân cho hàng cũ chưa có serial.
+      const allocation = await allocateSerialsInTransaction(tx, {
+        warehouseId,
+        skuId: Number(item.SkuId),
+        quantity,
+        fallbackUnitCost: Number(item.AverageUnitCost),
+        orderId,
+        orderDetailId: Number(item.OrderDetailId),
+        soldPrice: Number(item.UnitPrice),
+      })
+      const totalCost = allocation.totalCost
+      const unitCost = totalCost / quantity
       let receiptId = receiptIds.get(warehouseId)
       if (!receiptId) {
         const receipt = await tx()
@@ -333,7 +346,7 @@ async function confirmOrderExportInternal(orderId: number, userId: number, requi
 
       await tx()
         .input('orderDetailId', sql.BigInt, item.OrderDetailId)
-        .input('costOfGoodsSold', sql.Decimal(18, 2), unitCost * quantity)
+        .input('costOfGoodsSold', sql.Decimal(18, 2), totalCost)
         .query(`UPDATE dbo.SalesOrderDetail SET CostOfGoodsSold = CostOfGoodsSold + @costOfGoodsSold WHERE OrderDetailId = @orderDetailId`)
 
       if (requireShipperWorkflow) {
@@ -443,6 +456,7 @@ async function confirmOrderExportInternal(orderId: number, userId: number, requi
       `)
 
     await transaction.commit()
+
     return {
       orderId,
       orderCode: order.OrderCode,
@@ -569,6 +583,21 @@ export async function createStockIn(input: StockInInput) {
       `)
 
     await transaction.commit()
+
+    // Tự động sinh mã Serial cho từng sản phẩm vật lý vừa nhập kho
+    try {
+      await createSerialsForStockIn(
+        input.warehouseId,
+        input.skuId,
+        input.quantity,
+        input.unitCost,
+        receiptId,
+      )
+    } catch (serialError) {
+      // Không rollback inventory nếu serial fail — log lại để xử lý sau
+      console.error('[Serial] Không thể tạo mã serial sau nhập kho:', serialError)
+    }
+
     return { stockInReceiptId: receiptId, receiptCode }
   } catch (error) {
     await transaction.rollback().catch(() => undefined)
@@ -599,7 +628,13 @@ export async function createStockOut(input: StockOutInput) {
     }
 
     const receiptCode = makeReceiptCode('OUT')
-    const unitCost = Number(current.AverageUnitCost)
+    const writeOff = await writeOffSerialsInTransaction(tx, {
+      warehouseId: input.warehouseId,
+      skuId: input.skuId,
+      quantity: input.quantity,
+      fallbackUnitCost: Number(current.AverageUnitCost),
+    })
+    const unitCost = writeOff.totalCost / input.quantity
     const receipt = await tx()
       .input('receiptCode', sql.VarChar(50), receiptCode)
       .input('warehouseId', sql.BigInt, input.warehouseId)

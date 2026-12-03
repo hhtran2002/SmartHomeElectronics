@@ -1,11 +1,11 @@
 import { getPool, sql } from '../config/database.js'
+import { getSystemSettings } from './systemSettingsService.js'
 
-const dailyMessageLimit = 4
 const unlimitedRoleCodes = new Set(['SystemAdmin'])
 
 export class AiDailyQuotaExceededError extends Error {
-  constructor() {
-    super(`Bạn đã dùng hết ${dailyMessageLimit} lượt tư vấn AI hôm nay. Vui lòng quay lại vào ngày mai.`)
+  constructor(limit = 4) {
+    super(`Bạn đã dùng hết ${limit} lượt tư vấn AI hôm nay. Vui lòng quay lại vào ngày mai.`)
   }
 }
 
@@ -26,6 +26,7 @@ export async function consumeAiDailyMessage(userId: number, roles: string[] = []
     }
   }
 
+  const { aiDailyMessageLimit: dailyMessageLimit } = await getSystemSettings()
   const pool = await getPool()
   const transaction = new sql.Transaction(pool)
   const usageDate = vietnamDate()
@@ -44,7 +45,7 @@ export async function consumeAiDailyMessage(userId: number, roles: string[] = []
 
     const current = currentResult.recordset[0]
     const used = Number(current?.MessageCount ?? 0)
-    if (used >= dailyMessageLimit) throw new AiDailyQuotaExceededError()
+    if (used >= dailyMessageLimit) throw new AiDailyQuotaExceededError(dailyMessageLimit)
 
     if (current) {
       await request()

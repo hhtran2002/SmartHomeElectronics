@@ -1,3 +1,4 @@
+import { restoreSerialsForReturnInTransaction } from './productSerialService.js'
 import { getPool, sql } from '../config/database.js'
 
 export type ReturnRequestStatus = 'Pending' | 'Approved' | 'Rejected'
@@ -180,7 +181,13 @@ export async function updateReturnWorkflow(input: {
       for (const item of restockList) {
         const warehouseId = item.WarehouseId
         const quantity = item.Quantity
-        const unitCost = item.UnitCost
+        // Trả đúng các serial đã bán về kho và lấy giá vốn thực của chúng (đích danh)
+        const restored = await restoreSerialsForReturnInTransaction(tx, {
+          orderDetailId: item.OrderDetailId,
+          quantity,
+          fallbackUnitCost: item.UnitCost,
+        })
+        const unitCost = restored.totalCost / quantity
         let receiptId = receiptIds.get(warehouseId)
         if (!receiptId) {
           const receiptCode = `RET-REQ-${input.returnRequestId}-${warehouseId}`
@@ -239,7 +246,7 @@ export async function updateReturnWorkflow(input: {
               N'Nhập lại hàng khách hoàn', @adminUserId, SYSDATETIME())
           `)
         await tx().input('orderDetailId', sql.BigInt, item.OrderDetailId)
-          .input('returnedCost', sql.Decimal(18, 2), quantity * unitCost).query(`
+          .input('returnedCost', sql.Decimal(18, 2), restored.totalCost).query(`
             UPDATE dbo.SalesOrderDetail SET CostOfGoodsSold = CASE
               WHEN CostOfGoodsSold >= @returnedCost THEN CostOfGoodsSold - @returnedCost ELSE 0 END
             WHERE OrderDetailId = @orderDetailId

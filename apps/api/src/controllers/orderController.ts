@@ -1,6 +1,8 @@
 import type { NextFunction, Response } from 'express'
 import type { AuthRequest } from '../auth.js'
 import { createCheckoutOrder, type CheckoutItem } from '../services/orderService.js'
+import { buildVnpayPaymentUrl } from '../services/vnpayService.js'
+import { getClientIp } from './paymentController.js'
 
 function readText(value: unknown) {
   return String(value ?? '').trim()
@@ -55,7 +57,11 @@ export async function createOrder(request: AuthRequest, response: Response, next
       items,
     })
 
-    response.status(201).json({ data: order })
+    const paymentUrl = order.paymentMethodCode === 'VNPAY'
+      ? buildVnpayPaymentUrl({ orderCode: order.orderCode, amount: order.totalAmount, ipAddress: getClientIp(request) })
+      : null
+
+    response.status(201).json({ data: { ...order, paymentUrl } })
   } catch (error) {
     if (error instanceof Error) {
       response.status(400).json({ message: error.message })

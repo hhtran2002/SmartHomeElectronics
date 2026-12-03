@@ -3,7 +3,7 @@ import type { AuthUser } from '../types'
 import './AdminTheme.css'
 import { featureFlags } from '../featureFlags'
 
-type AdminMenuKey = 'dashboard' | 'orders' | 'products' | 'promotions' | 'reviews' | 'returns' | 'inventory' | 'shipper' | 'cod' | 'users' | 'reports'
+type AdminMenuKey = 'dashboard' | 'orders' | 'products' | 'categories' | 'promotions' | 'reviews' | 'returns' | 'inventory' | 'shipper' | 'cod' | 'users' | 'reports' | 'serials' | 'settings'
 
 type Props = {
   active: AdminMenuKey
@@ -15,6 +15,7 @@ const menuItems: Array<{ key: AdminMenuKey; label: string; href: string }> = [
   { key: 'dashboard', label: 'Dashboard', href: '#/admin/dashboard' },
   { key: 'orders', label: 'Đơn hàng', href: '#/admin/orders' },
   { key: 'products', label: 'Sản phẩm', href: '#/admin/products' },
+  { key: 'categories', label: 'Danh mục', href: '#/admin/categories' },
   { key: 'promotions', label: 'Khuyến mãi', href: '#/admin/promotions' },
   { key: 'reviews', label: 'Đánh giá', href: '#/admin/reviews' },
   { key: 'returns', label: 'Hoàn hàng', href: '#/admin/returns' },
@@ -23,6 +24,8 @@ const menuItems: Array<{ key: AdminMenuKey; label: string; href: string }> = [
   { key: 'cod', label: 'Đối soát COD', href: '#/admin/cod-remittances' },
   { key: 'users', label: 'Nhân viên', href: '#/admin/users' },
   { key: 'reports', label: 'Báo cáo', href: '#/admin/reports' },
+  { key: 'serials', label: '📟 Mã Serial / S/N', href: '#/admin/serials' },
+  { key: 'settings', label: '⚙️ Tham số hệ thống', href: '#/admin/settings' },
 ]
 
 const menu = menuItems.filter((item) => featureFlags.extendedDeliveryWorkflow || !['shipper', 'cod'].includes(item.key))

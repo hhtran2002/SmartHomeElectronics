@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { getCustomerAddresses, getProvinces, getWards } from '../api'
+import { getCustomerAddresses, getProvinces, getPublicStoreSettings, getWards } from '../api'
 import type {
   AdministrativeProvince,
   AdministrativeWard,
@@ -63,12 +63,19 @@ export function CheckoutPage(props: Props) {
   const [selectedProvinceCode, setSelectedProvinceCode] = useState('')
   const [selectedWardCode, setSelectedWardCode] = useState('')
   const [selectedAddressId, setSelectedAddressId] = useState(0)
+  const [shippingConfig, setShippingConfig] = useState({ shippingFeeDefault: 40_000, freeShippingThreshold: 5_000_000 })
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
-  const shippingFee = subtotal >= 5_000_000 || subtotal === 0 ? 0 : 40_000
+  const shippingFee = subtotal >= shippingConfig.freeShippingThreshold || subtotal === 0 ? 0 : shippingConfig.shippingFeeDefault
   const selectedPaymentMethod = paymentMethods.find((method) => method.paymentMethodId === selectedPaymentMethodId)
 
   useEffect(() => {
     void getProvinces().then((payload) => setProvinces(payload.data)).catch(() => undefined)
+    void getPublicStoreSettings()
+      .then((res) => setShippingConfig({
+        shippingFeeDefault: res.data.shippingFeeDefault,
+        freeShippingThreshold: res.data.freeShippingThreshold,
+      }))
+      .catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -260,12 +267,14 @@ function chooseAddress(address: CustomerAddress, change: Props['onCheckoutChange
 function describePaymentMethod(methodCode: string) {
   if (methodCode === 'COD') return 'Thanh toán tiền mặt khi nhận hàng.'
   if (methodCode === 'BANK_TRANSFER') return 'Quét VietQR để chuyển khoản, sau đó admin kiểm tra tài khoản và xác nhận.'
+  if (methodCode === 'VNPAY') return 'Thanh toán online qua cổng VNPay (sandbox), tự động xác nhận.'
   return 'Phương thức thanh toán không được hỗ trợ.'
 }
 
 function describeSelectedPayment(methodCode: string) {
   if (methodCode === 'COD') return 'Đơn được xử lý ngay. Khi giao xong, admin xác nhận đơn hoàn thành và đã thu tiền.'
   if (methodCode === 'BANK_TRANSFER') return 'Đơn ở trạng thái chờ thanh toán. Admin đối chiếu đúng số tiền và nội dung rồi xác nhận thủ công.'
+  if (methodCode === 'VNPAY') return 'Sau khi đặt hàng bạn được chuyển sang VNPay. Thanh toán thành công đơn sẽ tự động được xác nhận.'
   return 'Phương thức thanh toán không được hỗ trợ.'
 }
 

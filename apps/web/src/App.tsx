@@ -6,7 +6,9 @@ import { Footer } from './components/Footer'
 import { Header } from './components/Header'
 import { useAuth } from './hooks/useAuth'
 import { useCart } from './hooks/useCart'
+import { makeCartItem } from './cart'
 import { AdminDashboardPage } from './admin/AdminDashboardPage'
+import { AdminCategoriesPage } from './admin/AdminCategoriesPage'
 import { AdminCodRemittancesPage } from './admin/AdminCodRemittancesPage'
 import { AdminInventoryPage } from './admin/AdminInventoryPage'
 import { AdminLayout } from './admin/AdminLayout'
@@ -15,10 +17,13 @@ import { AdminPromotionsPage } from './admin/AdminPromotionsPage'
 import { AdminReportsPage } from './admin/AdminReportsPage'
 import { AdminReturnsPage } from './admin/AdminReturnsPage'
 import { AdminReviewsPage } from './admin/AdminReviewsPage'
+import { AdminSettingsPage } from './admin/AdminSettingsPage'
 import { AdminUsersPage } from './admin/AdminUsersPage'
+import { AdminSerialsPage } from './admin/AdminSerialsPage'
 import { CartPage } from './components/CartPage'
 import { CheckoutAuthGate } from './components/CheckoutAuthGate'
 import { CheckoutPage } from './components/CheckoutPage'
+import { PaymentResultPage } from './components/PaymentResultPage'
 import { HomePage } from './pages/HomePage'
 import { AdminOrdersPage } from './pages/AdminOrdersPage'
 import { LoginPage } from './pages/LoginPage'
@@ -35,6 +40,7 @@ import { WarehouseLayout } from './warehouse/WarehouseLayout'
 import { featureFlags } from './featureFlags'
 import type {
   Brand,
+  CartItem,
   Category,
   CheckoutPayload,
   OrderResponse,
@@ -50,6 +56,7 @@ const initialFilters: Filters = {
   minPrice: '',
   maxPrice: '',
   page: 1,
+  attributes: {},
 }
 
 const initialCheckoutForm = {
@@ -76,6 +83,7 @@ function App() {
   const cart = useCart(auth.token)
   const [selectedCartSkuIds, setSelectedCartSkuIds] = useState<number[]>([])
   const cartSelectionInitialized = useRef(false)
+  const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null)
   const [brands, setBrands] = useState<Brand[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [checkoutError, setCheckoutError] = useState('')
@@ -95,8 +103,8 @@ function App() {
   const [total, setTotal] = useState(0)
 
   const checkoutItems = useMemo(
-    () => cart.cartItems.filter((item) => selectedCartSkuIds.includes(item.skuId)),
-    [cart.cartItems, selectedCartSkuIds],
+    () => (buyNowItem ? [buyNowItem] : cart.cartItems.filter((item) => selectedCartSkuIds.includes(item.skuId))),
+    [buyNowItem, cart.cartItems, selectedCartSkuIds],
   )
 
   useEffect(() => {
@@ -108,24 +116,39 @@ function App() {
     }
     if (!cartSelectionInitialized.current) {
       cartSelectionInitialized.current = true
-      setSelectedCartSkuIds([...existingIds])
       return
     }
     setSelectedCartSkuIds((current) => current.filter((skuId) => existingIds.has(skuId)))
   }, [cart.cartItems])
 
-  const selectedSlug = useMemo(() => {
-    const match = hash.match(/^#\/products\/(.+)$/)
-    return match ? decodeURIComponent(match[1]) : ''
-  }, [hash])
+  const baseHash = hash.split('?')[0]
 
-  const needsCatalogData = hash === '#/products' || hash === '#/admin/products' || selectedSlug !== ''
+  useEffect(() => {
+    if (baseHash === '#/cart') setBuyNowItem(null)
+  }, [baseHash])
+  const selectedSlug = useMemo(() => {
+    const match = baseHash.match(/^#\/products\/(.+)$/)
+    return match ? decodeURIComponent(match[1]) : ''
+  }, [baseHash])
+
+  const needsCatalogData = baseHash === '#/products' || baseHash === '#/admin/products' || selectedSlug !== ''
 
   useEffect(() => {
     const handleHashChange = () => setHash(window.location.hash || '#/')
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
+
+  useEffect(() => {
+    if (baseHash !== '#/products') return
+    const queryIdx = hash.indexOf('?')
+    if (queryIdx === -1) return
+    const params = new URLSearchParams(hash.slice(queryIdx + 1))
+    const categoryFromUrl = params.get('category')
+    if (categoryFromUrl) {
+      setFilters((current) => ({ ...current, category: categoryFromUrl, attributes: {}, page: 1 }))
+    }
+  }, [baseHash, hash])
 
   useEffect(() => {
     if (!needsCatalogData) return
@@ -154,7 +177,7 @@ function App() {
   }, [hash])
 
   useEffect(() => {
-    if (hash !== '#/products') return
+    if (baseHash !== '#/products') return
 
     setLoading(true)
     setError('')
@@ -165,7 +188,7 @@ function App() {
       })
       .catch(() => setError('Chưa kết nối được API sản phẩm.'))
       .finally(() => setLoading(false))
-  }, [filters, hash])
+  }, [filters, baseHash])
 
   useEffect(() => {
     if (!selectedSlug) return
@@ -184,6 +207,12 @@ function App() {
     cart.addToCart(product)
   }
 
+  function buyNow(product: Product) {
+    setCreatedOrder(null)
+    setBuyNowItem(makeCartItem(product))
+    window.location.hash = '#/checkout'
+  }
+
   async function handleCheckoutSubmit(event: FormEvent) {
     event.preventDefault()
     setCheckoutError('')
@@ -200,8 +229,14 @@ function App() {
 
     try {
       const order = await createOrder(payload, auth.token)
+      if (order.data.paymentUrl) {
+        if (!buyNowItem) cart.removeItems(selectedCartSkuIds)
+        window.location.href = order.data.paymentUrl
+        return
+      }
       setCreatedOrder(order.data)
-      cart.removeItems(selectedCartSkuIds)
+      if (buyNowItem) setBuyNowItem(null)
+      else cart.removeItems(selectedCartSkuIds)
       setSelectedCartSkuIds([])
       setCheckoutForm(initialCheckoutForm)
       setSelectedPaymentMethodId(1)
@@ -234,6 +269,7 @@ function App() {
   let page = (
     <HomePage
       search={filters.search}
+      token={auth.token}
       onSearchChange={(search) => setFilters((current) => ({ ...current, search }))}
       onSubmit={handleHomeSearch}
     />
@@ -247,11 +283,12 @@ function App() {
         loading={detailLoading}
         product={detail}
         onAddToCart={addToCart}
+        onBuyNow={buyNow}
         token={auth.token}
         onReviewSubmitted={reloadDetail}
       />
     )
-  } else if (hash === '#/products') {
+  } else if (baseHash === '#/products') {
     activePage = 'products'
     page = (
       <ProductsPage
@@ -294,6 +331,7 @@ function App() {
         onSelectionChange={setSelectedCartSkuIds}
         onRemoveItem={cart.removeItem}
         onUpdateQuantity={cart.updateQuantity}
+        onViewDetail={handleViewDetail}
       />
     )
   } else if (hash === '#/checkout') {
@@ -379,6 +417,9 @@ function App() {
         onNameChanged={(fullName, email) => auth.updateUser({ fullName, email })}
       />
     )
+  } else if (baseHash === '#/payment/result') {
+    activePage = 'cart'
+    page = <PaymentResultPage hash={hash} token={auth.token ?? ''} />
   } else if (hash === '#/admin' || hash === '#/admin/dashboard') {
     activePage = 'admin'
     page = (
@@ -477,6 +518,27 @@ function App() {
     page = (
       <AdminLayout active="returns" user={auth.user}>
         <AdminReturnsPage roles={auth.user?.roles ?? []} token={auth.token} />
+      </AdminLayout>
+    )
+  } else if (hash === '#/admin/serials') {
+    activePage = 'admin'
+    page = (
+      <AdminLayout active="serials" user={auth.user}>
+        <AdminSerialsPage roles={auth.user?.roles ?? []} token={auth.token} />
+      </AdminLayout>
+    )
+  } else if (hash === '#/admin/categories') {
+    activePage = 'admin'
+    page = (
+      <AdminLayout active="categories" user={auth.user}>
+        <AdminCategoriesPage roles={auth.user?.roles ?? []} token={auth.token} />
+      </AdminLayout>
+    )
+  } else if (hash === '#/admin/settings') {
+    activePage = 'admin'
+    page = (
+      <AdminLayout active="settings" user={auth.user}>
+        <AdminSettingsPage roles={auth.user?.roles ?? []} token={auth.token} />
       </AdminLayout>
     )
   }

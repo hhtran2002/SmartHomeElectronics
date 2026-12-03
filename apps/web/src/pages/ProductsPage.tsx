@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { askAiAboutProducts, getProduct, searchProductsByImage } from '../api'
+import {
+  askAiAboutProducts,
+  getCategoryFilterAttributes,
+  getProduct,
+  parseAiQuery,
+  searchProductsByImage,
+  searchProductsHybrid,
+} from '../api'
 import { ProductFilters } from '../components/ProductFilters'
 import { ProductGrid } from '../components/ProductGrid'
 import type {
@@ -7,9 +14,12 @@ import type {
   AiQuota,
   Brand,
   Category,
+  FilterableCategoryAttribute,
+  HybridSearchResponse,
   Product,
   ProductFilters as Filters,
 } from '../types'
+import { formatPrice } from '../utils'
 import './StorefrontPages.css'
 import './AiSearchWorkspace.css'
 
@@ -70,6 +80,19 @@ export function ProductsPage({
   const [imagePreviewUrl, setImagePreviewUrl] = useState('')
   const [pendingImageQuestion, setPendingImageQuestion] = useState('')
   const [showAiModal, setShowAiModal] = useState(false)
+  const [filterableAttributes, setFilterableAttributes] = useState<FilterableCategoryAttribute[]>([])
+  const [hybridResult, setHybridResult] = useState<HybridSearchResponse | null>(null)
+  const [hybridLoading, setHybridLoading] = useState(false)
+  const [hybridError, setHybridError] = useState('')
+  const [extractedAttributes, setExtractedAttributes] = useState<{
+    category: string | null
+    brand: string | null
+    minPrice: number | null
+    maxPrice: number | null
+    attributes: Array<{ attributeName: string; value: string }>
+    semanticIntent: string
+    detectedKeywords: string[]
+  } | null>(null)
   const chatHistoryRef = useRef<HTMLDivElement>(null)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const aiQuotaUnlimited = roles.includes('SystemAdmin') || aiQuota?.unlimited === true
@@ -78,6 +101,37 @@ export function ProductsPage({
   useEffect(() => {
     chatHistoryRef.current?.scrollTo({ top: chatHistoryRef.current.scrollHeight, behavior: 'smooth' })
   }, [aiMessages])
+
+  useEffect(() => {
+    if (!filters.category) {
+      setFilterableAttributes([])
+      return
+    }
+    let cancelled = false
+    void getCategoryFilterAttributes(filters.category)
+      .then((res) => {
+        if (!cancelled) setFilterableAttributes(res.data ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setFilterableAttributes([])
+      })
+    return () => { cancelled = true }
+  }, [filters.category])
+
+  async function runHybridSearch() {
+    const q = filters.search.trim()
+    if (!q || hybridLoading) return
+    setHybridLoading(true)
+    setHybridError('')
+    try {
+      const res = await searchProductsHybrid(q, 12)
+      setHybridResult(res.data)
+    } catch (err) {
+      setHybridError(err instanceof Error ? err.message : 'Không chạy được tìm kiếm AI Hybrid.')
+    } finally {
+      setHybridLoading(false)
+    }
+  }
 
   useEffect(() => {
     if (!showAiModal) return
@@ -164,6 +218,9 @@ export function ProductsPage({
           clearImageAttachment()
         }
       } else {
+        void parseAiQuery(question)
+          .then((res) => setExtractedAttributes(res.data))
+          .catch(() => {})
         const answer = await askAiAboutProducts(question, history, aiContextProductIds, token)
         setAiMessages((current) => [...current, {
           role: 'assistant',
@@ -229,25 +286,137 @@ export function ProductsPage({
             <input
               type="text"
               value={filters.search}
-              onChange={(e) => onFiltersChange({ ...filters, search: e.target.value, page: 1 })}
-              placeholder="Tìm theo tên hoặc nhu cầu..."
+              onChange={(e) => {
+                onFiltersChange({ ...filters, search: e.target.value, page: 1 })
+                if (!e.target.value.trim()) setHybridResult(null)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && filters.search.trim().split(/\s+/).length >= 3) {
+                  void runHybridSearch()
+                }
+              }}
+              placeholder="Tìm theo tên hoặc mô tả tự nhiên (VD: Tivi 55 inch 4K dưới 15 triệu)..."
             />
           </div>
           <div className="catalog-search-actions">
             <button
               className="catalog-ai-button"
+              type="button"
+              disabled={hybridLoading || !filters.search.trim()}
+              onClick={() => void runHybridSearch()}
+              style={{ background: '#0284c7', color: '#fff' }}
+            >
+              {hybridLoading ? 'Đang phân tích...' : '⚡ Tìm AI Hybrid'}
+            </button>
+            <button
+              className="catalog-ai-button"
               onClick={() => setShowAiModal(true)}
             >
-              Tìm cùng trợ lý AI
+              Trợ lý AI & Ảnh
             </button>
-            <button className="catalog-reset-button" onClick={onResetFilters}>Đặt lại</button>
+            <button
+              className="catalog-reset-button"
+              onClick={() => {
+                setHybridResult(null)
+                setHybridError('')
+                onResetFilters()
+              }}
+            >
+              Đặt lại
+            </button>
           </div>
         </div>
+
+        {hybridError && <div className="status-card error" style={{ marginBottom: '16px' }}>{hybridError}</div>}
+
+        {hybridResult && (
+          <section style={{ marginBottom: '22px', padding: '18px 20px', borderRadius: '16px', background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+              <div>
+                <strong style={{ color: '#0f172a', fontSize: '15px' }}>
+                  ⚡ Kết quả Tìm kiếm Lai (LLM + Thuộc tính SQL + Qdrant Vector) — {hybridResult.products.length} sản phẩm
+                </strong>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                  {hybridResult.extracted.category && (
+                    <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      Danh mục: {hybridResult.extracted.category}
+                    </span>
+                  )}
+                  {hybridResult.extracted.brand && (
+                    <span style={{ background: '#f3e8ff', color: '#7e22ce', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      Hãng: {hybridResult.extracted.brand}
+                    </span>
+                  )}
+                  {(hybridResult.extracted.minPrice || hybridResult.extracted.maxPrice) && (
+                    <span style={{ background: '#dcfce7', color: '#15803d', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      Giá: {hybridResult.extracted.minPrice ? formatPrice(hybridResult.extracted.minPrice) : '0đ'} – {hybridResult.extracted.maxPrice ? formatPrice(hybridResult.extracted.maxPrice) : '∞'}
+                    </span>
+                  )}
+                  {hybridResult.extracted.attributes.map((a, idx) => (
+                    <span key={idx} style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      {a.attributeName}: {a.value}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHybridResult(null)}
+                style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#fff', fontSize: '12px', cursor: 'pointer' }}
+              >
+                Đóng kết quả Hybrid ×
+              </button>
+            </div>
+            {hybridResult.products.length === 0 ? (
+              <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>Không tìm thấy sản phẩm khớp với mô tả trên.</p>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+                {hybridResult.products.map((item) => (
+                  <article
+                    key={item.id}
+                    onClick={() => onViewDetail(item.slug)}
+                    style={{ cursor: 'pointer', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                  >
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <span style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          background: item.matchType === 'hybrid' ? '#dcfce7' : item.matchType === 'structured' ? '#e0f2fe' : '#f3e8ff',
+                          color: item.matchType === 'hybrid' ? '#15803d' : item.matchType === 'structured' ? '#0369a1' : '#7e22ce',
+                        }}>
+                          {item.matchType === 'hybrid' ? 'Hybrid (SQL+Vector)' : item.matchType === 'structured' ? 'Thuộc tính SQL' : 'Ngữ nghĩa Vector'}
+                        </span>
+                        <small style={{ fontSize: '10px', color: '#94a3b8' }}>#{item.id}</small>
+                      </div>
+                      <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', borderRadius: '8px', overflow: 'hidden' }}>
+                        {item.imageUrl ? <img src={item.imageUrl} alt={item.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span>⌂</span>}
+                      </div>
+                      <small style={{ display: 'block', marginTop: '6px', color: '#64748b', fontSize: '11px' }}>{item.brandName} · {item.categoryName}</small>
+                      <h4 style={{ margin: '3px 0', fontSize: '13px', color: '#0f172a', lineHeight: 1.35 }}>{item.name}</h4>
+                      {item.matchedAttributes.length > 0 && (
+                        <small style={{ display: 'block', color: '#047857', fontSize: '11px' }}>
+                          Khớp: {item.matchedAttributes.join(', ')}
+                        </small>
+                      )}
+                    </div>
+                    <strong style={{ marginTop: '8px', color: '#16715b', fontSize: '14px' }}>
+                      {formatPrice(item.finalPrice ?? item.price ?? item.basePrice)}
+                    </strong>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         <div className="catalog-layout">
           <ProductFilters
             brands={brands}
             categories={categories}
+            filterableAttributes={filterableAttributes}
             filters={filters}
             onChange={onFiltersChange}
             onReset={onResetFilters}
@@ -400,6 +569,31 @@ export function ProductsPage({
                   </div>
                   <small>{aiProducts.length ? `${aiProducts.length} kết quả` : 'Kết quả sẽ cập nhật tại đây'}</small>
                 </header>
+                {extractedAttributes && (extractedAttributes.category || extractedAttributes.brand || extractedAttributes.minPrice || extractedAttributes.maxPrice || (extractedAttributes.attributes && extractedAttributes.attributes.length > 0)) && (
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
+                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700 }}>⚡ AI trích xuất:</span>
+                    {extractedAttributes.category && (
+                      <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        📁 {extractedAttributes.category}
+                      </span>
+                    )}
+                    {extractedAttributes.brand && (
+                      <span style={{ background: '#f3e8ff', color: '#7e22ce', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        🏷️ {extractedAttributes.brand}
+                      </span>
+                    )}
+                    {(extractedAttributes.minPrice || extractedAttributes.maxPrice) && (
+                      <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        💰 {extractedAttributes.minPrice ? `${(extractedAttributes.minPrice / 1000000).toFixed(0)}tr` : '0'} - {extractedAttributes.maxPrice ? `${(extractedAttributes.maxPrice / 1000000).toFixed(0)}tr` : '∞'}
+                      </span>
+                    )}
+                    {extractedAttributes.attributes?.map((attr: { attributeName: string; value: string }, idx: number) => (
+                      <span key={idx} style={{ background: '#f1f5f9', color: '#334155', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        ⚙️ {attr.attributeName}: {attr.value}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="ai-results-scroll">
                   {aiProducts.length > 0 ? (
                     <ProductGrid error="" loading={false} products={aiProducts} onAddToCart={onAddToCart} onViewDetail={(slug) => { setShowAiModal(false); onViewDetail(slug); }} />

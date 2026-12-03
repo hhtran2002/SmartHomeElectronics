@@ -4,7 +4,10 @@ import express from 'express'
 import { getPool } from './config/database.js'
 import { adminDashboardRouter } from './routes/adminDashboard.js'
 import { adminAiRouter } from './routes/adminAi.js'
+import { adminCategoriesRouter } from './routes/adminCategories.js'
 import { adminCodRemittancesRouter } from './routes/adminCodRemittances.js'
+import { adminSettingsRouter } from './routes/adminSettings.js'
+import { getPublicSettings } from './controllers/adminSettingsController.js'
 import { aiAssistantRouter } from './routes/aiAssistant.js'
 import { adminInventoryRouter } from './routes/adminInventory.js'
 import { adminOrdersRouter } from './routes/adminOrders.js'
@@ -14,12 +17,14 @@ import { adminReportsRouter } from './routes/adminReports.js'
 import { adminReturnsRouter } from './routes/adminReturns.js'
 import { adminReviewsRouter } from './routes/adminReviews.js'
 import { adminUsersRouter } from './routes/adminUsers.js'
+import { adminSerialsRouter } from './routes/adminSerials.js'
 import { authRouter } from './routes/auth.js'
 import { brandsRouter } from './routes/brands.js'
 import { cartRouter } from './routes/cart.js'
 import { categoriesRouter } from './routes/categories.js'
 import { ordersRouter } from './routes/orders.js'
 import { paymentMethodsRouter } from './routes/paymentMethods.js'
+import { paymentsRouter } from './routes/payments.js'
 import { productsRouter } from './routes/products.js'
 import { customerProfileRouter } from './routes/customerProfile.js'
 import { locationsRouter } from './routes/locations.js'
@@ -51,10 +56,12 @@ app.get('/api/health', async (_request, response, next) => {
 app.use('/api/products', productsRouter)
 app.use('/api/ai', aiAssistantRouter)
 app.use('/api/categories', categoriesRouter)
+app.get('/api/settings/public', getPublicSettings)
 app.use('/api/brands', brandsRouter)
 app.use('/api/cart', cartRouter)
 app.use('/api/orders', ordersRouter)
 app.use('/api/payment-methods', paymentMethodsRouter)
+app.use('/api/payments', paymentsRouter)
 app.use('/api/auth', authRouter)
 app.use('/api/profile', customerProfileRouter)
 app.use('/api/locations', locationsRouter)
@@ -62,6 +69,8 @@ app.use('/api/shipper', shipperRouter)
 app.use('/api/warehouse/deliveries', warehouseDeliveriesRouter)
 app.use('/api/admin/dashboard', adminDashboardRouter)
 app.use('/api/admin/ai', adminAiRouter)
+app.use('/api/admin/categories', adminCategoriesRouter)
+app.use('/api/admin/settings', adminSettingsRouter)
 app.use('/api/admin/cod-remittances', adminCodRemittancesRouter)
 app.use('/api/admin/inventory', adminInventoryRouter)
 app.use('/api/admin/orders', adminOrdersRouter)
@@ -71,6 +80,7 @@ app.use('/api/admin/reports', adminReportsRouter)
 app.use('/api/admin/returns', adminReturnsRouter)
 app.use('/api/admin/reviews', adminReviewsRouter)
 app.use('/api/admin/users', adminUsersRouter)
+app.use('/api/admin/serials', adminSerialsRouter)
 
 app.use((
   error: unknown,

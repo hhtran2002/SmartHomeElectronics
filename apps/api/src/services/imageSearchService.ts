@@ -867,3 +867,62 @@ export async function searchCatalogByImage(input: {
     })),
   }
 }
+
+
+/**
+ * Đánh giá truy hồi vector hình ảnh thực tế (Leave-One-Out Cosine Retrieval trên Qdrant collection product_images).
+ * Lấy vector 768 chiều đã tạo bởi gemini-embedding-2 của queryImageId, sau đó tìm các ảnh gần nhất
+ * (loại trừ chính queryImageId đó) và gom điểm cao nhất theo từng productId.
+ */
+export async function evaluateImageVectorRetrieval(
+  queryImageId: number,
+  limit = 3,
+): Promise<Array<{ productId: number; score: number; matchedImageId: number }>> {
+  const qdrant = getQdrantClient()
+  const exists = await qdrant.collectionExists(imageCollectionName)
+  if (!exists.exists) {
+    throw new Error('Catalog image index has not been created yet.')
+  }
+
+  const retrieved = await qdrant.retrieve(imageCollectionName, {
+    ids: [queryImageId],
+    with_vector: true,
+    with_payload: ['imageId', 'productId'],
+  })
+
+  const point = retrieved[0]
+  if (!point || !Array.isArray(point.vector)) {
+    return []
+  }
+
+  const queryVector = point.vector as number[]
+  const results = await qdrant.search(imageCollectionName, {
+    vector: queryVector,
+    limit: 24,
+    filter: {
+      must_not: [{ has_id: [queryImageId] }],
+    },
+    with_payload: ['imageId', 'productId'],
+  })
+
+  const byProduct = new Map<number, { productId: number; score: number; matchedImageId: number }>()
+  for (const item of results) {
+    const payload = item.payload ?? {}
+    const productId = Number(payload.productId)
+    const matchedImageId = Number(payload.imageId ?? item.id)
+    if (!Number.isInteger(productId) || productId <= 0) continue
+
+    const current = byProduct.get(productId)
+    if (!current || item.score > current.score) {
+      byProduct.set(productId, {
+        productId,
+        score: Number(item.score.toFixed(4)),
+        matchedImageId,
+      })
+    }
+  }
+
+  return [...byProduct.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+}
