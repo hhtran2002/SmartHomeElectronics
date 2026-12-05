@@ -267,11 +267,10 @@ export function ProductsPage({
       <section className="products-section catalog-section" id="products">
         <header className="catalog-intro">
           <div>
-            <span>Catalog AA Smart</span>
-            <h1>Thiết bị cho<br />mọi không gian.</h1>
+            <h1>Thiết bị cho mọi không gian.</h1>
             <p>Khám phá sản phẩm chính hãng được tuyển chọn cho ngôi nhà hiện đại.</p>
           </div>
-          <div className="catalog-intro-aside">
+          <div className="catalog-intro-aside" aria-live="polite">
             <strong>{total}</strong>
             <span>sản phẩm phù hợp</span>
           </div>
@@ -285,6 +284,7 @@ export function ProductsPage({
             </svg>
             <input
               type="text"
+              aria-label="Tìm kiếm sản phẩm"
               value={filters.search}
               onChange={(e) => {
                 onFiltersChange({ ...filters, search: e.target.value, page: 1 })
@@ -300,22 +300,23 @@ export function ProductsPage({
           </div>
           <div className="catalog-search-actions">
             <button
-              className="catalog-ai-button"
+              className="catalog-ai-button catalog-hybrid-button"
               type="button"
               disabled={hybridLoading || !filters.search.trim()}
               onClick={() => void runHybridSearch()}
-              style={{ background: '#0284c7', color: '#fff' }}
             >
-              {hybridLoading ? 'Đang phân tích...' : '⚡ Tìm AI Hybrid'}
+              {hybridLoading ? 'Đang phân tích...' : 'Tìm AI Hybrid'}
             </button>
             <button
-              className="catalog-ai-button"
+              className="catalog-ai-button catalog-assistant-button"
+              type="button"
               onClick={() => setShowAiModal(true)}
             >
               Trợ lý AI & Ảnh
             </button>
             <button
               className="catalog-reset-button"
+              type="button"
               onClick={() => {
                 setHybridResult(null)
                 setHybridError('')
@@ -330,7 +331,7 @@ export function ProductsPage({
         {hybridError && <div className="status-card error" style={{ marginBottom: '16px' }}>{hybridError}</div>}
 
         {hybridResult && (
-          <section style={{ marginBottom: '22px', padding: '18px 20px', borderRadius: '16px', background: '#f8fafc', border: '1px solid #cbd5e1' }}>
+          <section className="catalog-hybrid-results">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
               <div>
                 <strong style={{ color: '#0f172a', fontSize: '15px' }}>
@@ -370,7 +371,7 @@ export function ProductsPage({
             {hybridResult.products.length === 0 ? (
               <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>Không tìm thấy sản phẩm khớp với mô tả trên.</p>
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
+              <div className="catalog-hybrid-grid">
                 {hybridResult.products.map((item) => (
                   <article
                     key={item.id}

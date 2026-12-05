@@ -163,8 +163,8 @@ export function HomePage({ search, token, onSearchChange, onSubmit }: Props) {
               <div>
                 <p>
                   {personalized.strategy === 'hybrid_personalized'
-                    ? '✨ AI Hybrid Recommendation · Cá nhân hóa'
-                    : '✨ AI Recommendation · Nổi bật'}
+                    ? 'AI Hybrid Recommendation · Cá nhân hóa'
+                    : 'AI Recommendation · Nổi bật'}
                 </p>
                 <h2>
                   {personalized.strategy === 'hybrid_personalized'

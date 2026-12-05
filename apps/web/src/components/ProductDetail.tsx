@@ -124,8 +124,14 @@ function QuestionNode({ question, onReply }: {
 }
 
 export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, onBack, token, onReviewSubmitted }: Props) {
-  const images = useMemo(() => product?.images ?? [], [product])
+  const images = useMemo(() => [...(product?.images ?? [])].sort((a, b) =>
+    Number(b.isPrimary) - Number(a.isPrimary) || a.sortOrder - b.sortOrder
+  ), [product])
   const [selectedImageUrl, setSelectedImageUrl] = useState('')
+
+  useEffect(() => {
+    setSelectedImageUrl('')
+  }, [product?.slug])
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewComment, setReviewComment] = useState('')
   const [reviewError, setReviewError] = useState('')
@@ -232,7 +238,7 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
   const hasPromotion = Boolean(productToAddToCart.promotionId || (activeSku && activeSku.promotionId)) && displayPrice < originalPrice
   
   const canBuy = Boolean(productToAddToCart.skuId) && productToAddToCart.availableQuantity > 0
-  const mainImageUrl = selectedImageUrl || images[0]?.imageUrl || product.imageUrl
+  const mainImageUrl = selectedImageUrl || images.find((image) => image.isPrimary)?.imageUrl || product.imageUrl || images[0]?.imageUrl
   const reviewSummary = product.reviewSummary ?? { reviewCount: 0, averageRating: 0 }
   const reviews = product.reviews ?? []
   const reviewTree = buildReviewTree(reviews)
@@ -302,10 +308,10 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
 
   return (
     <main className="detail-page product-detail-editorial">
-      <button className="back-button detail-back-link" onClick={onBack}>← Tất cả sản phẩm</button>
+      <button className="back-button detail-back-link" onClick={onBack}>Tất cả sản phẩm</button>
 
       <section className="detail-layout">
-        <article className="detail-gallery-card">
+        <article className={`detail-gallery-card${images.length > 1 ? ' has-thumbnails' : ''}`}>
           <div className="detail-visual">
             {mainImageUrl ? <img src={mainImageUrl} alt={product.name} /> : <span>⌂</span>}
           </div>
@@ -315,6 +321,8 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
                 <button
                   className={mainImageUrl === image.imageUrl ? 'active' : ''}
                   key={image.imageId}
+                  aria-label={image.altText || `Xem ảnh ${image.sortOrder + 1}`}
+                  aria-pressed={mainImageUrl === image.imageUrl}
                   onClick={() => setSelectedImageUrl(image.imageUrl)}
                   type="button"
                 >
@@ -326,12 +334,12 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
         </article>
 
         <aside className="detail-buy-card">
-          <span className="eyebrow">{product.categoryName} · {product.brandName}</span>
+          <div className="detail-category-tags"><span>{product.brandName}</span><span>{product.categoryName}</span></div>
           <h1>{product.name}</h1>
 
           <div className="detail-rating-line">
             <span>★ {Number(reviewSummary.averageRating).toFixed(1)}</span>
-            <small>{reviewSummary.reviewCount} đánh giá</small>
+            <button type="button" className="detail-rating-link" onClick={() => document.getElementById('product-reviews')?.scrollIntoView({ block: 'start' })}>{reviewSummary.reviewCount} đánh giá</button>
           </div>
 
           {skus.length > 1 && (
@@ -359,9 +367,9 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
           </div>
 
           <div className="detail-facts">
-            <div><strong>{productToAddToCart.skuCode ?? 'Chưa cập nhật'}</strong><span>Mã SKU</span></div>
+            <div><strong>{productToAddToCart.skuCode ?? 'Chưa cập nhật'}</strong><span>Mã Sản Phẩm</span></div>
             <div><strong>{productToAddToCart.warrantyMonths} tháng</strong><span>Bảo hành</span></div>
-            <div><strong>{productToAddToCart.availableQuantity}</strong><span>Tồn khả dụng</span></div>
+            <div><strong>{productToAddToCart.availableQuantity}</strong><span>Số lượng có sẵn</span></div>
             <div><strong>{productToAddToCart.installRequired ? 'Có' : 'Không'}</strong><span>Lắp đặt</span></div>
           </div>
 
@@ -383,7 +391,7 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
             </button>
           </div>
 
-          {!canBuy && <p className="detail-note">Sản phẩm hiện chưa có SKU bán hoặc đã hết hàng.</p>}
+          {!canBuy && <p className="detail-note">Sản phẩm hiện chưa có hoặc đã hết hàng.</p>}
         </aside>
       </section>
 
@@ -394,18 +402,29 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
         <div><strong>{product.installRequired ? 'Hỗ trợ lắp đặt' : 'Dễ dùng tại nhà'}</strong><span>Theo đặc thù từng dòng sản phẩm.</span></div>
       </section>
 
+      <nav className="detail-section-nav" aria-label="Thông tin chi tiết sản phẩm">
+        {[
+          { id: 'product-description', label: 'Thông tin sản phẩm' },
+          { id: 'product-specs', label: 'Thông số kỹ thuật' },
+          { id: 'product-reviews', label: `Đánh giá (${reviewSummary.reviewCount})` },
+          { id: 'product-questions', label: 'Hỏi đáp' },
+        ].map((item) => (
+          <button key={item.id} type="button" onClick={() => document.getElementById(item.id)?.scrollIntoView({ block: 'start' })}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
       <section className="detail-two-columns detail-information-grid">
         <article className="detail-section-card detail-highlights-section">
-          <span className="eyebrow">Tổng quan</span>
-          <h2>Đặc điểm nổi bật</h2>
+          <h2>Tổng Quan Sản Phẩm</h2>
           <ul className="detail-highlights">
             {highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
           </ul>
         </article>
 
-        <article className="detail-section-card detail-specs-section">
-          <span className="eyebrow">Thông tin</span>
-          <h2>Thông số sản phẩm</h2>
+        <article className="detail-section-card detail-specs-section" id="product-specs">
+          <h2>Thông Số Sản Phẩm</h2>
           <div className="spec-table">
             {specs.map((spec) => (
               <div key={spec.label}>
@@ -417,11 +436,10 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
         </article>
       </section>
 
-      <article className="detail-section-card detail-description-section">
-        <span className="eyebrow">Mô tả</span>
-        <h2>Thông tin sản phẩm</h2>
+      <article className="detail-section-card detail-description-section" id="product-description">
+        <h2>Mô Tả Sản Phẩm</h2>
         <p className="detail-description">
-          {product.description || 'Sản phẩm chưa có mô tả chi tiết. Sau này có thể dùng module AI để tạo nội dung rồi lưu vào database.'}
+          {product.description || 'Sản phẩm chưa có mô tả chi tiết.'}
         </p>
       </article>
 
@@ -575,7 +593,6 @@ export function ProductDetail({ error, loading, product, onAddToCart, onBuyNow, 
         <article className="detail-section-card detail-recommendations-section" style={{ marginTop: '24px' }}>
           <header className="detail-section-heading">
             <div>
-              <span className="eyebrow" style={{ color: 'var(--blue-600, #2563eb)', fontWeight: 800 }}>✨ AI Recommendation</span>
               <h2>Sản phẩm tương tự có thể bạn quan tâm</h2>
             </div>
             <p>Gợi ý tự động dựa trên độ tương đồng đặc tính kỹ thuật và phân khúc sản phẩm.</p>
