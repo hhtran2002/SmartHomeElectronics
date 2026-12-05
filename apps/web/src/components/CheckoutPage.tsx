@@ -120,9 +120,8 @@ export function CheckoutPage(props: Props) {
     <main className="checkout-page commerce-flow-page">
       <section className="section-heading flow-intro checkout-intro">
         <div>
-          <span className="eyebrow">02 — Thanh toán</span>
-          <h1>Giao hàng<br />đến đâu?</h1>
-          <p>Xác nhận người nhận, địa chỉ và phương thức thanh toán phù hợp.</p>
+          <h1>ĐẶT HÀNG</h1>
+          <p>Xác nhận thông tin đơn hàng, địa chỉ và phương thức thanh toán phù hợp.</p>
         </div>
         {!createdOrder && <button className="flow-text-button" onClick={onBackToCart}>← Quay lại giỏ hàng</button>}
       </section>
@@ -152,7 +151,7 @@ export function CheckoutPage(props: Props) {
       ) : (
         <section className="checkout-layout">
           <form className="checkout-form" onSubmit={onCheckoutSubmit}>
-            <div className="checkout-form-heading"><span>01</span><div><small>Thông tin nhận hàng</small><h3>Người nhận</h3></div></div>
+            <div className="checkout-form-heading"><span>01</span><div><h3>Thông tin nhận hàng</h3></div></div>
 
             {addresses.length > 0 && (
               <label>Chọn địa chỉ đã lưu
@@ -199,18 +198,17 @@ export function CheckoutPage(props: Props) {
             <label>Ghi chú<textarea value={checkoutForm.note} onChange={(event) => onCheckoutChange({ note: event.target.value })} /></label>
 
             <section className="payment-methods">
-              <div className="checkout-form-heading"><span>02</span><div><small>Ưu đãi</small><h3>Mã giảm giá</h3></div></div>
+              <div className="checkout-form-heading"><span>02</span><div><h3>Mã giảm giá</h3></div></div>
               <Field
                 label="Mã coupon"
                 required={false}
                 value={checkoutForm.couponCode}
                 onChange={(couponCode) => onCheckoutChange({ couponCode: couponCode.toUpperCase() })}
               />
-              <p className="form-hint">Backend sẽ kiểm tra thời hạn, lượt dùng, đơn tối thiểu và sản phẩm áp dụng khi bấm đặt hàng.</p>
             </section>
 
             <section className="payment-methods">
-              <div className="checkout-form-heading"><span>03</span><div><small>Thanh toán</small><h3>Phương thức thanh toán</h3></div></div>
+              <div className="checkout-form-heading"><span>03</span><div><h3>Phương thức thanh toán</h3></div></div>
               <div className="payment-method-list">
                 {paymentMethods.map((method) => (
                   <label className={method.paymentMethodId === selectedPaymentMethodId ? 'active' : ''} key={method.paymentMethodId}>
@@ -238,8 +236,7 @@ export function CheckoutPage(props: Props) {
           </form>
 
           <aside className="cart-summary">
-            <span className="summary-kicker">Đơn hàng của bạn</span>
-            <h3>Tóm tắt</h3>
+            <h3>ĐƠN HÀNG CỦA BẠN</h3>
             {items.map((item) => <div key={item.skuId}><span>{item.skuCode} × {item.quantity}</span><strong>{formatPrice(item.price * item.quantity)}</strong></div>)}
             <div><span>Tạm tính</span><strong>{formatPrice(subtotal)}</strong></div>
             <div><span>Phí giao hàng</span><strong>{formatPrice(shippingFee)}</strong></div>
