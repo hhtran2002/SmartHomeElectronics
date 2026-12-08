@@ -4,7 +4,9 @@ import {
   confirmOrderExport,
   createStockIn,
   createStockOut,
+  getActiveSuppliers,
   getInventoryItems,
+  getInventorySerialsBySku,
   getStockableSkus,
   getReadyOrdersForExport,
   getStockMovements,
@@ -28,9 +30,34 @@ export async function listWarehouses(_request: AuthRequest, response: Response, 
   }
 }
 
+export async function listSuppliers(_request: AuthRequest, response: Response, next: NextFunction) {
+  try {
+    response.json({ data: await getActiveSuppliers() })
+  } catch (error) {
+    next(error)
+  }
+}
+
 export async function listInventoryItems(_request: AuthRequest, response: Response, next: NextFunction) {
   try {
     response.json({ data: await getInventoryItems() })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function listInventorySkuSerials(request: AuthRequest, response: Response, next: NextFunction) {
+  const warehouseId = toPositiveInt(request.query.warehouseId)
+  const skuId = toPositiveInt(request.query.skuId)
+  const status = request.query.status ? String(request.query.status) : undefined
+
+  if (!warehouseId || !skuId) {
+    response.status(400).json({ message: 'Thiếu warehouseId hoặc skuId hợp lệ.' })
+    return
+  }
+
+  try {
+    response.json({ data: await getInventorySerialsBySku(warehouseId, skuId, status) })
   } catch (error) {
     next(error)
   }
@@ -79,22 +106,32 @@ export async function confirmReadyOrderExport(request: AuthRequest, response: Re
 export async function createStockInReceipt(request: AuthRequest, response: Response, next: NextFunction) {
   const warehouseId = toPositiveInt(request.body.warehouseId)
   const skuId = toPositiveInt(request.body.skuId)
-  const quantity = toPositiveInt(request.body.quantity)
-  const unitCost = Number(request.body.unitCost)
+  const supplierId = request.body.supplierId ? toPositiveInt(request.body.supplierId) : null
+  const purchaseRequestId = request.body.purchaseRequestId ? toPositiveInt(request.body.purchaseRequestId) : null
   const costWarningAccepted = request.body.costWarningAccepted === true
   const note = readText(request.body.note) || null
+  const rawItems = Array.isArray(request.body.items) ? request.body.items : []
 
-  if (!warehouseId || !skuId || !quantity || !Number.isFinite(unitCost) || unitCost <= 0) {
-    response.status(400).json({ message: 'Dữ liệu nhập kho không hợp lệ.' })
+  if (!warehouseId || !skuId || rawItems.length === 0) {
+    response.status(400).json({ message: 'Vui lòng chọn kho, SKU và nhập đầy đủ mã Serial (S/N) cùng giá nhập cho từng sản phẩm.' })
     return
   }
+
+  const items = rawItems.map((row: Record<string, unknown>) => ({
+    serialNumber: readText(row?.serialNumber),
+    costPrice: Number(row?.costPrice),
+    modelYear: row?.modelYear !== undefined && row?.modelYear !== null && String(row.modelYear).trim() !== ''
+      ? Number(row.modelYear)
+      : null,
+  }))
 
   try {
     const result = await createStockIn({
       warehouseId,
       skuId,
-      quantity,
-      unitCost,
+      supplierId,
+      purchaseRequestId,
+      items,
       costWarningAccepted,
       note,
       userId: request.user!.userId,

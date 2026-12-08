@@ -12,6 +12,7 @@ type SerialItem = {
   warehouseId: number
   warehouseName: string
   costPrice: number
+  modelYear?: number | null
   status: string
   orderId: number | null
   orderCode: string | null
@@ -186,6 +187,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
                 <th style={{ padding: '10px 12px' }}>Tên sản phẩm</th>
                 <th style={{ padding: '10px 12px' }}>SKU</th>
                 <th style={{ padding: '10px 12px' }}>Kho lưu trữ</th>
+                <th style={{ padding: '10px 12px' }}>Đời</th>
                 <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá vốn</th>
                 <th style={{ padding: '10px 12px', textAlign: 'center' }}>Trạng thái</th>
                 <th style={{ padding: '10px 12px' }}>Đơn hàng</th>
@@ -197,13 +199,13 @@ export function AdminSerialsPage({ roles, token }: Props) {
             <tbody>
               {loading && serials.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  <td colSpan={11} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                     Đang tải dữ liệu thiết bị...
                   </td>
                 </tr>
               ) : serials.length === 0 ? (
                 <tr>
-                  <td colSpan={10} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
+                  <td colSpan={11} style={{ textAlign: 'center', padding: '24px', color: '#64748b' }}>
                     Không tìm thấy máy nào phù hợp với bộ lọc.
                   </td>
                 </tr>
@@ -227,6 +229,9 @@ export function AdminSerialsPage({ roles, token }: Props) {
                       </td>
                       <td style={{ padding: '10px 12px', color: '#475569' }}>
                         {s.warehouseName}
+                      </td>
+                      <td style={{ padding: '10px 12px', color: '#334155', fontWeight: 600 }}>
+                        {s.modelYear ?? '—'}
                       </td>
                       <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 600, color: '#334155' }}>
                         {formatPrice(s.costPrice)}

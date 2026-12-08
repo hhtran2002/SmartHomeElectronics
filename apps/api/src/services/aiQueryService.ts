@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai'
 import { getPool, sql } from '../config/database.js'
 import { runWithChatModelFallback } from './geminiResilience.js'
 import { findCatalogCandidates } from './ragIndexService.js'
+import { getSimilarProducts } from './recommendationService.js'
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
@@ -9,17 +10,37 @@ function getGeminiClient() {
   return new GoogleGenAI({ apiKey })
 }
 
+export type ExtractedAttribute = {
+  attributeName: string
+  value: string
+  /** Giá trị lý tưởng (số) suy ra từ nhu cầu, dùng để xếp hạng mềm theo độ gần. */
+  preferredValue?: number
+}
+
 export type ExtractedQueryAttributes = {
   category: string | null
   brand: string | null
   minPrice: number | null
   maxPrice: number | null
-  attributes: Array<{
-    attributeName: string
-    value: string
-  }>
+  attributes: ExtractedAttribute[]
   semanticIntent: string
   detectedKeywords: string[]
+}
+
+export type HybridRecommendedProduct = {
+  id: number
+  productId: number
+  name: string
+  slug: string
+  basePrice: number
+  price: number | null
+  finalPrice: number | null
+  categoryName: string
+  brandName: string
+  imageUrl: string | null
+  availableQuantity: number
+  similarityScore?: number
+  recommendationReason: string
 }
 
 export type HybridSearchResult = {
@@ -40,9 +61,30 @@ export type HybridSearchResult = {
     score: number
     matchedAttributes: string[]
   }>
+  recommendedProducts: HybridRecommendedProduct[]
 }
 
-function normalizeVn(text: string) {
+export type HybridRow = {
+  id: number
+  name: string
+  slug: string
+  description: string
+  basePrice: number
+  price: number | null
+  categoryName: string
+  brandName: string
+  imageUrl: string | null
+  availableQuantity: number
+}
+
+export type ProductAttr = {
+  name: string
+  valueText: string | null
+  valueNumber: number | null
+  valueBoolean: boolean | null
+}
+
+export function normalizeVn(text: string) {
   return text
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -51,7 +93,7 @@ function normalizeVn(text: string) {
     .trim()
 }
 
-function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
+export function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
   const norm = normalizeVn(query)
 
   const categoryRules: Array<[RegExp, string]> = [
@@ -88,12 +130,12 @@ function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
     if (overMatch) minPrice = Number(overMatch[1].replace(',', '.')) * 1_000_000
   }
 
-  const attributes: Array<{ attributeName: string; value: string }> = []
+  const attributes: ExtractedAttribute[] = []
   const inchMatch = norm.match(/(\d{2,3})\s*inch/)
   if (inchMatch) attributes.push({ attributeName: 'Kích thước màn hình', value: inchMatch[1] })
   const kgMatch = norm.match(/(?:tren\s*)?(\d+(?:[.,]\d+)?)\s*kg/)
   if (kgMatch) attributes.push({ attributeName: 'Khối lượng giặt', value: norm.includes('tren') ? `>=${kgMatch[1]}` : kgMatch[1] })
-  const literMatch = norm.match(/(?:tren\s*)?(\d+(?:[.,]\d+)?)\s*(?:l|lit)/)
+  const literMatch = norm.match(/(?:tren\s*)?(\d+(?:[.,]\d+)?)\s*(?:l|lit)\b/)
   if (literMatch) attributes.push({ attributeName: 'Dung tích', value: norm.includes('tren') ? `>=${literMatch[1]}` : literMatch[1] })
   if (/\binverter\b/.test(norm)) attributes.push({ attributeName: 'Công nghệ Inverter', value: 'Có' })
   if (/\bqled\b/.test(norm)) attributes.push({ attributeName: 'Công nghệ màn hình', value: 'QLED' })
@@ -102,8 +144,10 @@ function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
   if (/\bcua tren|long dung\b/.test(norm)) attributes.push({ attributeName: 'Loại máy giặt', value: 'Cửa trên' })
   if (/\bcua truoc|long ngang\b/.test(norm)) attributes.push({ attributeName: 'Loại máy giặt', value: 'Cửa trước' })
   if (/\bgiat gie|tram sac|omni\b/.test(norm)) attributes.push({ attributeName: 'Trạm sạc OMNI tự động', value: 'Có' })
+  const yearMatch = norm.match(/(?:doi|nam|model)\s*(202[0-9])\b/) ?? norm.match(/\b(202[3-6])\b/)
+  if (yearMatch) attributes.push({ attributeName: 'Năm ra mắt', value: yearMatch[1] })
 
-  return {
+  return normalizeExtractedQuery({
     category,
     brand,
     minPrice,
@@ -111,6 +155,151 @@ function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
     attributes,
     semanticIntent: query,
     detectedKeywords: norm.split(/\s+/).filter((w) => w.length >= 2).slice(0, 8),
+  }, query)
+}
+
+// ---------------------------------------------------------------------------
+// Chuẩn hóa kết quả phân tích (dùng chung cho LLM và rule-based)
+// ---------------------------------------------------------------------------
+
+const CANONICAL_CATEGORIES: Array<{ name: string; aliases: string[] }> = [
+  { name: 'Tivi', aliases: ['tivi', 'tv', 'smart tv', 'ti vi', 'television'] },
+  { name: 'Máy giặt', aliases: ['may giat'] },
+  { name: 'Tủ lạnh', aliases: ['tu lanh'] },
+  { name: 'Robot hút bụi', aliases: ['robot hut bui', 'robot'] },
+  { name: 'Máy lọc không khí', aliases: ['may loc khong khi', 'may loc'] },
+  { name: 'Nồi chiên không dầu', aliases: ['noi chien khong dau', 'noi chien', 'lo chien'] },
+  { name: 'nồi cơm điện', aliases: ['noi com dien', 'noi com'] },
+  { name: 'Máy sấy quần áo', aliases: ['may say quan ao', 'may say'] },
+  { name: 'Quạt', aliases: ['quat', 'quat dien'] },
+]
+
+function canonicalCategory(category: string | null): string | null {
+  if (!category) return null
+  const norm = normalizeVn(category)
+  if (!norm) return null
+  const exact = CANONICAL_CATEGORIES.find((c) => normalizeVn(c.name) === norm || c.aliases.includes(norm))
+  if (exact) return exact.name
+  const partial = CANONICAL_CATEGORIES.find((c) => c.aliases.some((a) => norm.includes(a)))
+  return partial?.name ?? category.trim()
+}
+
+type HouseholdTier = { maxPeople: number; value: string; preferred: number }
+// ASSUMPTION: Bảng quy đổi "số người dùng" → thông số kỹ thuật theo khuyến nghị phổ biến của
+// các chuỗi điện máy (khoảng cách xem/phòng khách, lít/người, kg/người). Chỉ dùng để xếp hạng mềm.
+const HOUSEHOLD_RULES: Record<string, { attributeName: string; tiers: HouseholdTier[] }> = {
+  'Tivi': {
+    attributeName: 'Kích thước màn hình',
+    tiers: [
+      { maxPeople: 2, value: '<=50', preferred: 43 },
+      { maxPeople: 4, value: '>=50', preferred: 55 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=55', preferred: 65 },
+    ],
+  },
+  'Tủ lạnh': {
+    attributeName: 'Dung tích tổng',
+    tiers: [
+      { maxPeople: 2, value: '<=300', preferred: 220 },
+      { maxPeople: 4, value: '>=300', preferred: 360 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=400', preferred: 500 },
+    ],
+  },
+  'Máy giặt': {
+    attributeName: 'Khối lượng giặt',
+    tiers: [
+      { maxPeople: 2, value: '<=9', preferred: 8 },
+      { maxPeople: 4, value: '>=9', preferred: 10 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=10', preferred: 12 },
+    ],
+  },
+  'Máy sấy quần áo': {
+    attributeName: 'Khối lượng sấy',
+    tiers: [
+      { maxPeople: 2, value: '<=8', preferred: 7 },
+      { maxPeople: 4, value: '>=7', preferred: 8 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=8', preferred: 9 },
+    ],
+  },
+  'nồi cơm điện': {
+    attributeName: 'Dung tích',
+    tiers: [
+      { maxPeople: 2, value: '<=1.2', preferred: 1 },
+      { maxPeople: 4, value: '>=1.2', preferred: 1.5 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=1.8', preferred: 1.8 },
+    ],
+  },
+  'Nồi chiên không dầu': {
+    attributeName: 'Dung tích',
+    tiers: [
+      { maxPeople: 2, value: '<=5', preferred: 4 },
+      { maxPeople: 4, value: '>=5', preferred: 6 },
+      { maxPeople: Number.POSITIVE_INFINITY, value: '>=6', preferred: 7.5 },
+    ],
+  },
+}
+
+const VAGUE_NEED_PATTERN = /(phu hop|gia dinh|so nguoi|thanh vien|nhu cau|muc dich|doi tuong|nguoi dung|\d+\s*nguoi)/
+
+export function detectHouseholdSize(query: string): number | null {
+  const norm = normalizeVn(query)
+  const range = norm.match(/(\d+)\s*(?:-|den|toi)\s*(\d+)\s*(?:nguoi|thanh vien)/)
+  if (range) return Number(range[2])
+  const single = norm.match(/(\d+)\s*(?:nguoi|thanh vien|mieng an)/)
+  if (single) return Number(single[1])
+  if (/\b(doc than|1 minh|mot minh|sinh vien|o tro)\b/.test(norm)) return 1
+  if (/\b(cap doi|vo chong|hai nguoi|2 vo chong|moi cuoi)\b/.test(norm)) return 2
+  if (/\bgia dinh (lon|dong nguoi|nhieu the he|dong)\b/.test(norm)) return 6
+  if (/\bgia dinh nho\b/.test(norm)) return 3
+  return null
+}
+
+function attributeNameRelated(a: string, b: string) {
+  const na = normalizeVn(a).replace(/[:]/g, '').trim()
+  const nb = normalizeVn(b).replace(/[:]/g, '').trim()
+  if (!na || !nb) return false
+  return na.includes(nb) || nb.includes(na)
+}
+
+/**
+ * Chuẩn hóa kết quả parse: đưa category về tên chuẩn trong DB và quy đổi nhu cầu mơ hồ
+ * (vd. "gia đình 5 người") thành thuộc tính kỹ thuật đo được (vd. Kích thước màn hình >=55, ưu tiên 65).
+ */
+export function normalizeExtractedQuery(extracted: ExtractedQueryAttributes, query: string): ExtractedQueryAttributes {
+  const category = canonicalCategory(extracted.category)
+  let attributes: ExtractedAttribute[] = (extracted.attributes ?? [])
+    .filter((a) => a && String(a.attributeName ?? '').trim() && String(a.value ?? '').trim())
+    .map((a) => ({
+      // LLM hay thêm đơn vị: "Kích thước màn hình (inch)" → "Kích thước màn hình"
+      attributeName: String(a.attributeName).replace(/\s*\([^)]*\)\s*$/, '').trim(),
+      value: String(a.value).trim(),
+      ...(typeof a.preferredValue === 'number' && Number.isFinite(a.preferredValue) ? { preferredValue: a.preferredValue } : {}),
+    }))
+
+  const rule = category ? HOUSEHOLD_RULES[category] : undefined
+  const people = detectHouseholdSize(query)
+  if (rule && people !== null && people > 0) {
+    const tier = rule.tiers.find((t) => people <= t.maxPeople) ?? rule.tiers[rule.tiers.length - 1]
+    // Bỏ các thuộc tính chung chung không ánh xạ được tới cột dữ liệu nào.
+    attributes = attributes.filter((a) => {
+      if (attributeNameRelated(a.attributeName, rule.attributeName)) return true
+      return !VAGUE_NEED_PATTERN.test(normalizeVn(`${a.attributeName} ${a.value}`))
+    })
+    const existing = attributes.find((a) => attributeNameRelated(a.attributeName, rule.attributeName))
+    if (existing) {
+      if (existing.preferredValue === undefined) existing.preferredValue = tier.preferred
+    } else {
+      attributes.push({ attributeName: rule.attributeName, value: tier.value, preferredValue: tier.preferred })
+    }
+  }
+
+  return {
+    category,
+    brand: extracted.brand ? String(extracted.brand).trim() || null : null,
+    minPrice: typeof extracted.minPrice === 'number' && Number.isFinite(extracted.minPrice) ? extracted.minPrice : null,
+    maxPrice: typeof extracted.maxPrice === 'number' && Number.isFinite(extracted.maxPrice) ? extracted.maxPrice : null,
+    attributes,
+    semanticIntent: String(extracted.semanticIntent || query),
+    detectedKeywords: Array.isArray(extracted.detectedKeywords) ? extracted.detectedKeywords.map(String) : [],
   }
 }
 
@@ -132,6 +321,18 @@ Quy đổi giá nếu khách nói:
 - "10 triệu" -> 10000000
 - "tầm 5 đến 8 củ/triệu" -> minPrice: 5000000, maxPrice: 8000000
 - "dưới 15tr" -> maxPrice: 15000000
+
+Tên thuộc tính kỹ thuật dùng trong cửa hàng (attributeName phải dùng đúng tên này):
+- Tivi: Kích thước màn hình (inch), Độ phân giải, Công nghệ màn hình, Tần số quét
+- Tủ lạnh: Dung tích tổng (lít), Kiểu tủ, Công nghệ Inverter
+- Máy giặt: Khối lượng giặt (kg), Loại máy giặt, Công nghệ Inverter
+- Máy sấy quần áo: Khối lượng sấy (kg)
+- nồi cơm điện / Nồi chiên không dầu: Dung tích (lít)
+- Máy lọc không khí: Diện tích sử dụng (m2)
+- Chung cho mọi danh mục: Năm ra mắt (ví dụ khách nói "đời 2024", "mẫu 2025", "đời mới từ 2024" -> attributeName: "Năm ra mắt", value: "2024" hoặc ">=2024")
+
+Nếu khách mô tả NHU CẦU thay vì thông số (vd. "gia đình 5 người", "phòng 30m2"), hãy quy đổi thành thông số kỹ thuật ở trên.
+KHÔNG tạo thuộc tính chung chung như "phù hợp gia đình" hay "số người".
 
 Với thuộc tính số có điều kiện lớn hơn/nhỏ hơn, trả value dạng ">=10" hoặc "<=50" hoặc giá trị số cụ thể như "55", "4K", "QLED", "Có".
 Chỉ trả về JSON đúng cấu trúc yêu cầu.`
@@ -173,7 +374,7 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
     }))
 
     const parsed = JSON.parse(response.text || '{}')
-    return {
+    return normalizeExtractedQuery({
       category: parsed.category || null,
       brand: parsed.brand || null,
       minPrice: typeof parsed.minPrice === 'number' ? parsed.minPrice : null,
@@ -181,26 +382,47 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
       attributes: Array.isArray(parsed.attributes) ? parsed.attributes : [],
       semanticIntent: String(parsed.semanticIntent || query),
       detectedKeywords: Array.isArray(parsed.detectedKeywords) ? parsed.detectedKeywords : [],
-    }
+    }, query)
   } catch (err) {
     console.warn('Fallback rule-based query parsing:', err instanceof Error ? err.message : String(err))
     return ruleBasedFallbackParse(query)
   }
 }
 
-function matchExtractedAttribute(
-  extracted: { attributeName: string; value: string },
-  productAttrs: Array<{ name: string; valueText: string | null; valueNumber: number | null; valueBoolean: boolean | null }>,
+// ---------------------------------------------------------------------------
+// So khớp thuộc tính
+// ---------------------------------------------------------------------------
+
+export type AttributeMatch = { matched: boolean; closeness: number }
+
+function parseNum(raw: string) {
+  return Number(raw.replace(',', '.'))
+}
+
+/**
+ * Trả về matched + closeness (0..1) so với preferredValue (nếu có).
+ * Nếu sản phẩm có cột thuộc tính số liên quan nhưng không thỏa điều kiện thì KHÔNG fallback sang so chuỗi.
+ */
+export function matchExtractedAttributeDetailed(
+  extracted: ExtractedAttribute,
+  productAttrs: ProductAttr[],
   productFullText: string,
-): boolean {
-  const targetName = normalizeVn(extracted.attributeName)
+): AttributeMatch {
+  const targetName = normalizeVn(extracted.attributeName).replace(/[:]/g, '').trim()
   const rawVal = String(extracted.value ?? '').trim()
   const normVal = normalizeVn(rawVal)
-  if (!normVal) return false
+  const miss: AttributeMatch = { matched: false, closeness: 0 }
+  if (!normVal) return miss
 
-  // Kiểm tra so khớp trực tiếp trên bảng ProductAttributeValue
+  const closenessOf = (value: number) => {
+    const pref = extracted.preferredValue
+    if (typeof pref !== 'number' || !Number.isFinite(pref) || pref === 0) return 1
+    return Math.max(0, 1 - Math.abs(value - pref) / Math.abs(pref))
+  }
+
+  let hadRelatedStructured = false
   for (const pa of productAttrs) {
-    const attrNameNorm = normalizeVn(pa.name)
+    const attrNameNorm = normalizeVn(pa.name).replace(/[:]/g, '').trim()
     const nameRelated = !targetName
       || attrNameNorm.includes(targetName)
       || targetName.includes(attrNameNorm)
@@ -208,284 +430,475 @@ function matchExtractedAttribute(
 
     if (!nameRelated) continue
 
-    // Boolean attribute
     if (pa.valueBoolean !== null) {
+      hadRelatedStructured = true
       const wantsTrue = ['co', 'true', '1', 'yes', 'inverter', 'tu dong'].some((t) => normVal.includes(t))
       const wantsFalse = ['khong', 'false', '0', 'no'].includes(normVal)
-      if (wantsTrue && pa.valueBoolean === true) return true
-      if (wantsFalse && pa.valueBoolean === false) return true
+      if (wantsTrue && pa.valueBoolean === true) return { matched: true, closeness: 1 }
+      if (wantsFalse && pa.valueBoolean === false) return { matched: true, closeness: 1 }
     }
 
-    // Numeric attribute (>=, <=, >, <, or exact/approximate)
     if (pa.valueNumber !== null) {
+      const rangeMatch = normVal.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|den|toi)\s*(\d+(?:[.,]\d+)?)/)
       const cmpMatch = normVal.match(/^(>=|<=|>|<|tren|duoi)?\s*(\d+(?:[.,]\d+)?)/)
-      if (cmpMatch) {
+      if (rangeMatch || cmpMatch) hadRelatedStructured = true
+      const v = pa.valueNumber
+      if (rangeMatch) {
+        const lo = parseNum(rangeMatch[1])
+        const hi = parseNum(rangeMatch[2])
+        if (v >= Math.min(lo, hi) && v <= Math.max(lo, hi)) return { matched: true, closeness: closenessOf(v) }
+      } else if (cmpMatch) {
         const op = cmpMatch[1] || '='
-        const num = Number(cmpMatch[2].replace(',', '.'))
-        if (op === '>=' || op === 'tren') {
-          if (pa.valueNumber >= num) return true
-        } else if (op === '>') {
-          if (pa.valueNumber > num) return true
-        } else if (op === '<=' || op === 'duoi') {
-          if (pa.valueNumber <= num) return true
-        } else if (op === '<') {
-          if (pa.valueNumber < num) return true
-        } else if (Math.abs(pa.valueNumber - num) <= Math.max(0.5, num * 0.05)) {
-          return true
-        }
+        const num = parseNum(cmpMatch[2])
+        let ok = false
+        if (op === '>=' || op === 'tren') ok = v >= num
+        else if (op === '>') ok = v > num
+        else if (op === '<=' || op === 'duoi') ok = v <= num
+        else if (op === '<') ok = v < num
+        else ok = Math.abs(v - num) <= Math.max(0.5, num * 0.05)
+        if (ok) return { matched: true, closeness: closenessOf(v) }
       }
     }
 
-    // Text attribute
     if (pa.valueText) {
       const textNorm = normalizeVn(pa.valueText)
-      if (textNorm.includes(normVal) || normVal.includes(textNorm)) return true
+      if (textNorm.includes(normVal) || normVal.includes(textNorm)) return { matched: true, closeness: 1 }
       const tokens = normVal.split(/\s+/).filter((t) => t.length >= 2)
-      if (tokens.length > 0 && tokens.every((t) => textNorm.includes(t))) return true
+      if (tokens.length > 0 && tokens.every((t) => textNorm.includes(t))) return { matched: true, closeness: 1 }
     }
   }
 
-  // Fallback khớp tên/mô tả sản phẩm (ví dụ "4K", "QLED", "55 inch", "7 kg")
+  // Sản phẩm có dữ liệu cấu trúc cho thuộc tính này nhưng không thỏa → không đoán bằng chuỗi.
+  if (hadRelatedStructured) return miss
+
+  // Fallback khớp tên/mô tả sản phẩm (ví dụ "4K", "QLED", "55 inch")
   const cleanVal = normVal.replace(/^(>=|<=|>|<|tren|duoi)\s*/, '')
   if (cleanVal.length >= 2 && cleanVal !== 'co' && cleanVal !== 'khong') {
-    return productFullText.includes(cleanVal)
+    return productFullText.includes(cleanVal) ? { matched: true, closeness: 1 } : miss
   }
-  return false
+  return miss
 }
 
-export async function hybridProductSearch(query: string, limit = 8): Promise<HybridSearchResult> {
-  const extracted = await parseNaturalLanguageQuery(query)
-  const pool = await getPool()
+export function matchExtractedAttribute(
+  extracted: ExtractedAttribute,
+  productAttrs: ProductAttr[],
+  productFullText: string,
+): boolean {
+  return matchExtractedAttributeDetailed(extracted, productAttrs, productFullText).matched
+}
 
-  // 1. Truy hồi ngữ nghĩa bằng Vector Embedding (Qdrant)
-  let vectorCandidates: Array<{ productId: number; score: number }> = []
-  try {
-    const candidates = await findCatalogCandidates(query, Math.max(limit * 3, 12))
-    vectorCandidates = candidates.map((c) => ({ productId: c.productId, score: c.score }))
-  } catch (err) {
-    console.warn('Vector search not ready or failed:', err instanceof Error ? err.message : String(err))
+// ---------------------------------------------------------------------------
+// Xếp hạng & hợp nhất (pure, không truy cập DB — dùng được trong selftest)
+// ---------------------------------------------------------------------------
+
+const KEYWORD_STOPWORDS = new Set([
+  'cho', 'gia', 'dinh', 'nguoi', 'phu', 'hop', 'toi', 'can', 'mua', 'tim', 'loai', 'nao', 'co', 'va', 'la',
+  'cua', 'mot', 'nhung', 'cac', 'duoi', 'tren', 'tu', 'den', 'tam', 'khoang', 'trieu', 'tr', 'cu', 'khong',
+  'qua', 'nha', 'minh', 'san', 'pham', 'muon', 'tot', 'gi', 'voi', 'nen', 'hay', 'thi', 'dung', 'su', 'search',
+  'thanh', 'vien', 'em', 'anh', 'chi', 'ban', 'giup', 'goi', 'y', 'tu van',
+])
+
+export function hasHardFilter(extracted: ExtractedQueryAttributes) {
+  return Boolean(extracted.category || extracted.brand || extracted.minPrice !== null || extracted.maxPrice !== null)
+}
+
+export function passesHardFilter(row: Pick<HybridRow, 'categoryName' | 'brandName' | 'price' | 'basePrice'>, extracted: ExtractedQueryAttributes) {
+  if (extracted.category && !normalizeVn(row.categoryName).includes(normalizeVn(extracted.category))) return false
+  if (extracted.brand && !normalizeVn(row.brandName).includes(normalizeVn(extracted.brand))) return false
+  const price = row.price ?? row.basePrice
+  if (extracted.minPrice !== null && price < extracted.minPrice) return false
+  if (extracted.maxPrice !== null && price > extracted.maxPrice) return false
+  return true
+}
+
+export function buildQueryKeywords(query: string, extracted: ExtractedQueryAttributes) {
+  const excluded = new Set<string>()
+  const cat = extracted.category ? CANONICAL_CATEGORIES.find((c) => c.name === extracted.category) : undefined
+  for (const phrase of [extracted.category ?? '', ...(cat?.aliases ?? [])]) {
+    for (const tok of normalizeVn(phrase).split(/\s+/)) excluded.add(tok)
   }
+  const tokens = [
+    ...extracted.detectedKeywords.flatMap((k) => normalizeVn(String(k)).split(/\s+/)),
+    ...normalizeVn(query).split(/\s+/),
+  ]
+  return [...new Set(tokens)]
+    .filter((w) => w.length >= 2 && !/^\d+([.,]\d+)?$/.test(w) && !KEYWORD_STOPWORDS.has(w) && !excluded.has(w))
+}
 
-  const vectorRankMap = new Map<number, { rank: number; score: number }>()
+export const RRF_K = 60
+
+export function rankHybridCandidates(params: {
+  query: string
+  extracted: ExtractedQueryAttributes
+  structuredRows: HybridRow[]
+  vectorOnlyRows: HybridRow[]
+  vectorCandidates: Array<{ productId: number; score: number }>
+  attrsByProduct: Map<number, ProductAttr[]>
+  limit: number
+}): HybridSearchResult['products'] {
+  const { query, extracted, structuredRows, vectorOnlyRows, vectorCandidates, attrsByProduct, limit } = params
+  const hardFilter = hasHardFilter(extracted)
+  const queryKeywords = buildQueryKeywords(query, extracted)
+
+  const vectorRank = new Map<number, number>()
   vectorCandidates.forEach((c, idx) => {
-    vectorRankMap.set(c.productId, { rank: idx + 1, score: c.score })
+    if (!vectorRank.has(c.productId)) vectorRank.set(c.productId, idx + 1)
   })
 
-  // 2. Truy vấn SQL lọc có cấu trúc theo danh mục, thương hiệu, giá và tải thuộc tính kỹ thuật
-  const req = pool.request()
-    .input('category', sql.NVarChar(150), extracted.category ? `%${extracted.category}%` : null)
-    .input('brand', sql.NVarChar(150), extracted.brand ? `%${extracted.brand}%` : null)
-    .input('minPrice', sql.Decimal(18, 2), extracted.minPrice)
-    .input('maxPrice', sql.Decimal(18, 2), extracted.maxPrice)
+  // 1. Điểm cấu trúc: thuộc tính kỹ thuật (có độ gần với giá trị ưu tiên) + từ khóa.
+  const scored: Array<{ row: HybridRow; score: number; tier: number; matched: string[] }> = []
+  for (const row of structuredRows) {
+    if (!passesHardFilter(row, extracted)) continue
+    const fullText = normalizeVn(`${row.name} ${row.categoryName} ${row.brandName} ${row.description}`)
+    const pAttrs = attrsByProduct.get(row.id) ?? []
 
-  const [sqlProductsResult, allAttrsResult] = await Promise.all([
-    req.query(`
-      SELECT
-        p.ProductId AS id,
-        p.ProductId AS productId,
-        p.ProductName AS name,
-        p.Slug AS slug,
-        ISNULL(p.Description, N'') AS description,
-        p.BasePrice AS basePrice,
-        c.CategoryName AS categoryName,
-        b.BrandName AS brandName,
-        image.ImageUrl AS imageUrl,
-        sku.Price AS price,
-        ISNULL(inventory.AvailableQuantity, 0) AS availableQuantity
-      FROM dbo.Product p
-      INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
-      INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
-      OUTER APPLY (
-        SELECT TOP (1) pi.ImageUrl FROM dbo.ProductImage pi WHERE pi.ProductId = p.ProductId ORDER BY pi.IsPrimary DESC, pi.SortOrder
-      ) image
-      OUTER APPLY (
-        SELECT TOP (1) ps.Price FROM dbo.ProductSku ps WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active' ORDER BY ps.Price
-      ) sku
-      OUTER APPLY (
-        SELECT SUM(QuantityOnHand - QuantityReserved) AS AvailableQuantity
-        FROM dbo.Inventory i
-        INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId
-        WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active'
-      ) inventory
-      WHERE p.Status = 'Active'
-        AND (@category IS NULL OR c.CategoryName LIKE @category)
-        AND (@brand IS NULL OR b.BrandName LIKE @brand)
-        AND (@minPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) >= @minPrice)
-        AND (@maxPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) <= @maxPrice)
-    `),
-    pool.request().query(`
-      SELECT
-        pav.ProductId AS productId,
-        ca.AttributeName AS name,
-        pav.ValueText AS valueText,
-        pav.ValueNumber AS valueNumber,
-        pav.ValueBoolean AS valueBoolean
-      FROM dbo.ProductAttributeValue pav
-      INNER JOIN dbo.CategoryAttribute ca ON ca.AttributeId = pav.AttributeId
-    `),
-  ])
+    const matched: string[] = []
+    let attrScore = 0
+    for (const extAttr of extracted.attributes) {
+      const m = matchExtractedAttributeDetailed(extAttr, pAttrs, fullText)
+      if (m.matched) {
+        matched.push(`${extAttr.attributeName}: ${extAttr.value}`)
+        attrScore += extAttr.preferredValue !== undefined ? 0.75 + 0.25 * m.closeness : 1
+      }
+    }
+    const kwHits = queryKeywords.filter((kw) => fullText.includes(kw)).length
 
-  const attrsByProduct = new Map<number, Array<{
-    name: string
-    valueText: string | null
-    valueNumber: number | null
-    valueBoolean: boolean | null
-  }>>()
-  for (const row of allAttrsResult.recordset) {
+    // Không có bộ lọc cứng: chỉ giữ sản phẩm có bằng chứng (từ khóa/thuộc tính); phần còn lại để vector quyết định.
+    if (!hardFilter && kwHits === 0 && matched.length === 0) continue
+
+    // tier = mức thỏa thông số kỹ thuật khách yêu cầu (0..1). Đây là ràng buộc tường minh nên được ưu tiên
+    // tuyệt đối; RRF chỉ sắp xếp trong cùng tier (tránh vector "ngữ nghĩa gần" đè lên thông số sai).
+    const tier = extracted.attributes.length > 0 ? Math.round((attrScore / extracted.attributes.length) * 100) / 100 : 0
+    let score = tier * 4
+    if (queryKeywords.length > 0) score += (kwHits / queryKeywords.length) * 2
+    scored.push({ row, score, tier, matched })
+  }
+  scored.sort((a, b) => b.score - a.score)
+
+  // 2. Dense rank: sản phẩm bằng điểm cấu trúc có cùng hạng → vector search quyết định thứ tự.
+  const structuredRank = new Map<number, number>()
+  let rank = 0
+  let prevScore = Number.NaN
+  for (const entry of scored) {
+    if (!(Math.abs(entry.score - prevScore) < 1e-9)) {
+      rank += 1
+      prevScore = entry.score
+    }
+    structuredRank.set(entry.row.id, rank)
+  }
+
+  const toProduct = (row: HybridRow, finalScore: number, matchType: 'structured' | 'semantic' | 'hybrid', matched: string[]) => ({
+    id: row.id,
+    productId: row.id,
+    name: row.name,
+    slug: row.slug,
+    basePrice: row.basePrice,
+    price: row.price,
+    finalPrice: row.price,
+    categoryName: row.categoryName,
+    brandName: row.brandName,
+    imageUrl: row.imageUrl,
+    availableQuantity: row.availableQuantity,
+    matchType,
+    score: Number(finalScore.toFixed(4)),
+    matchedAttributes: matched,
+  })
+
+  // 3. Reciprocal Rank Fusion chuẩn: score = 1/(K + rank_sql) + 1/(K + rank_vector). Cùng một thang đo.
+  const fused: Array<{ tier: number; finalScore: number; vRank: number; product: HybridSearchResult['products'][number] }> = []
+  for (const entry of scored) {
+    const sRank = structuredRank.get(entry.row.id)!
+    const vRank = vectorRank.get(entry.row.id)
+    const finalScore = 1 / (RRF_K + sRank) + (vRank ? 1 / (RRF_K + vRank) : 0)
+    fused.push({ tier: entry.tier, finalScore, vRank: vRank ?? Number.POSITIVE_INFINITY, product: toProduct(entry.row, finalScore, vRank ? 'hybrid' : 'structured', entry.matched) })
+  }
+
+  // 4. Ứng viên chỉ đến từ vector (gồm cả sản phẩm SQL không có bằng chứng từ khóa/thuộc tính):
+  //    vẫn phải thỏa bộ lọc cứng (category/brand/giá).
+  const seen = new Set(fused.map((f) => f.product.id))
+  for (const row of [...structuredRows, ...vectorOnlyRows]) {
+    if (seen.has(row.id)) continue
+    const vRank = vectorRank.get(row.id)
+    if (!vRank) continue
+    if (!passesHardFilter(row, extracted)) continue
+    const finalScore = 1 / (RRF_K + vRank)
+    fused.push({ tier: 0, finalScore, vRank, product: toProduct(row, finalScore, 'semantic', []) })
+    seen.add(row.id)
+  }
+
+  return fused
+    .sort((a, b) => (b.tier - a.tier) || (b.finalScore - a.finalScore) || (a.vRank - b.vRank) || (a.product.id - b.product.id))
+    .slice(0, limit)
+    .map((f) => f.product)
+}
+
+// ---------------------------------------------------------------------------
+// Truy cập dữ liệu
+// ---------------------------------------------------------------------------
+
+function mapRow(row: any): HybridRow {
+  return {
+    id: Number(row.id),
+    name: String(row.name),
+    slug: String(row.slug),
+    description: String(row.description ?? ''),
+    basePrice: Number(row.basePrice),
+    price: row.price !== null && row.price !== undefined ? Number(row.price) : null,
+    categoryName: String(row.categoryName),
+    brandName: String(row.brandName),
+    imageUrl: row.imageUrl ? String(row.imageUrl) : null,
+    availableQuantity: Number(row.availableQuantity ?? 0),
+  }
+}
+
+const PRODUCT_SELECT = `
+  SELECT
+    p.ProductId AS id,
+    p.ProductName AS name,
+    p.Slug AS slug,
+    ISNULL(p.Description, N'') AS description,
+    p.BasePrice AS basePrice,
+    c.CategoryName AS categoryName,
+    b.BrandName AS brandName,
+    image.ImageUrl AS imageUrl,
+    sku.Price AS price,
+    ISNULL(inventory.AvailableQuantity, 0) AS availableQuantity
+  FROM dbo.Product p
+  INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
+  INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
+  OUTER APPLY (
+    SELECT TOP (1) pi.ImageUrl FROM dbo.ProductImage pi WHERE pi.ProductId = p.ProductId ORDER BY pi.IsPrimary DESC, pi.SortOrder
+  ) image
+  OUTER APPLY (
+    SELECT TOP (1) ps.Price FROM dbo.ProductSku ps WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active' ORDER BY ps.Price
+  ) sku
+  OUTER APPLY (
+    SELECT SUM(QuantityOnHand - QuantityReserved) AS AvailableQuantity
+    FROM dbo.Inventory i
+    INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId
+    WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active'
+  ) inventory
+  WHERE p.Status = 'Active'`
+
+function toSafeIdList(ids: number[]) {
+  return [...new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0))]
+}
+
+/** Chỉ tải thuộc tính của các sản phẩm ứng viên (không quét toàn bảng ProductAttributeValue). */
+export async function loadAttributesForProducts(productIds: number[]) {
+  const attrsByProduct = new Map<number, ProductAttr[]>()
+  const ids = toSafeIdList(productIds)
+  if (ids.length === 0) return attrsByProduct
+
+  const pool = await getPool()
+  const result = await pool.request().query(`
+    SELECT
+      pav.ProductId AS productId,
+      ca.AttributeName AS name,
+      pav.ValueText AS valueText,
+      pav.ValueNumber AS valueNumber,
+      pav.ValueBoolean AS valueBoolean
+    FROM dbo.ProductAttributeValue pav
+    INNER JOIN dbo.CategoryAttribute ca ON ca.AttributeId = pav.AttributeId
+    WHERE pav.ProductId IN (${ids.join(',')})
+  `)
+  for (const row of result.recordset) {
     const pid = Number(row.productId)
     const list = attrsByProduct.get(pid) ?? []
     list.push({
       name: String(row.name),
-      valueText: row.valueText !== null ? String(row.valueText) : null,
-      valueNumber: row.valueNumber !== null ? Number(row.valueNumber) : null,
+      valueText: row.valueText !== null && row.valueText !== undefined ? String(row.valueText) : null,
+      valueNumber: row.valueNumber !== null && row.valueNumber !== undefined ? Number(row.valueNumber) : null,
       valueBoolean: row.valueBoolean !== null && row.valueBoolean !== undefined ? Boolean(row.valueBoolean) : null,
     })
     attrsByProduct.set(pid, list)
   }
+  return attrsByProduct
+}
 
-  const hasHardStructuredFilter = Boolean(
-    extracted.category || extracted.brand || extracted.minPrice !== null || extracted.maxPrice !== null || extracted.attributes.length > 0,
-  )
+export type HybridSearchOptions = {
+  /** 'auto' = LLM nếu có GEMINI_API_KEY, ngược lại rule-based. 'rule' = luôn rule-based (selftest/offline). */
+  parser?: 'auto' | 'rule'
+  /** Tích hợp gợi ý sản phẩm tương đồng từ Hệ thống Khuyến nghị (mặc định true). */
+  includeRecommendations?: boolean
+  /** Số sản phẩm khuyến nghị tương đồng tối đa (mặc định 6). */
+  recommendationLimit?: number
+}
 
-  const queryKeywords = [...new Set([
-    ...extracted.detectedKeywords.map(normalizeVn),
-    ...normalizeVn(query).split(/\s+/),
-  ])].filter((w) => w.length >= 2)
+export async function hybridProductSearch(query: string, limit = 12, options: HybridSearchOptions = {}): Promise<HybridSearchResult> {
+  const parse = options.parser === 'rule'
+    ? Promise.resolve(ruleBasedFallbackParse(query))
+    : parseNaturalLanguageQuery(query)
 
-  // 3. Chấm điểm Structured + Attribute Matching + Reciprocal Rank Fusion (RRF) với Vector Search
-  const RRF_K = 60
-  const scoredStructured: Array<{
-    row: any
-    structuredScore: number
-    matchedAttributes: string[]
-  }> = []
+  // 1. Phân tích truy vấn (LLM) và truy hồi vector (Qdrant) chạy song song.
+  const vectorSearch = findCatalogCandidates(query, Math.max(limit * 2, 20))
+    .then((candidates) => candidates.map((c) => ({ productId: c.productId, score: c.score })))
+    .catch((err) => {
+      console.warn('Vector search not ready or failed:', err instanceof Error ? err.message : String(err))
+      return [] as Array<{ productId: number; score: number }>
+    })
+  const [extracted, vectorCandidates] = await Promise.all([parse, vectorSearch])
 
-  for (const row of sqlProductsResult.recordset) {
-    const pid = Number(row.id)
-    const pAttrs = attrsByProduct.get(pid) ?? []
-    const fullText = normalizeVn(`${row.name} ${row.categoryName} ${row.brandName} ${row.description}`)
+  const pool = await getPool()
 
-    const matchedAttributes: string[] = []
-    for (const extAttr of extracted.attributes) {
-      if (matchExtractedAttribute(extAttr, pAttrs, fullText)) {
-        matchedAttributes.push(`${extAttr.attributeName}: ${extAttr.value}`)
+  // 2. SQL lọc cứng theo danh mục, thương hiệu, giá.
+  const structuredResult = await pool.request()
+    .input('category', sql.NVarChar(150), extracted.category ? `%${extracted.category}%` : null)
+    .input('brand', sql.NVarChar(150), extracted.brand ? `%${extracted.brand}%` : null)
+    .input('minPrice', sql.Decimal(18, 2), extracted.minPrice)
+    .input('maxPrice', sql.Decimal(18, 2), extracted.maxPrice)
+    .query(`${PRODUCT_SELECT}
+        AND (@category IS NULL OR c.CategoryName LIKE @category)
+        AND (@brand IS NULL OR b.BrandName LIKE @brand)
+        AND (@minPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) >= @minPrice)
+        AND (@maxPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) <= @maxPrice)
+    `)
+  const structuredRows = structuredResult.recordset.map(mapRow)
+
+  // 3. Thuộc tính kỹ thuật: chỉ khi truy vấn có thuộc tính và chỉ cho các sản phẩm đã qua bộ lọc.
+  const attrsByProduct = extracted.attributes.length > 0
+    ? await loadAttributesForProducts(structuredRows.map((r) => r.id))
+    : new Map<number, ProductAttr[]>()
+
+  // 4. Ứng viên chỉ có từ vector. Khi đã có bộ lọc cứng, mọi sản phẩm hợp lệ đều đã nằm trong structuredRows,
+  //    nên không cần (và không được) kéo thêm sản phẩm ngoài bộ lọc.
+  let vectorOnlyRows: HybridRow[] = []
+  if (!hasHardFilter(extracted)) {
+    const structuredIds = new Set(structuredRows.map((r) => r.id))
+    const missingIds = toSafeIdList(vectorCandidates.map((c) => c.productId).filter((id) => !structuredIds.has(id)))
+    if (missingIds.length > 0) {
+      const extraRes = await pool.request().query(`${PRODUCT_SELECT} AND p.ProductId IN (${missingIds.join(',')})`)
+      vectorOnlyRows = extraRes.recordset.map(mapRow)
+    }
+  }
+
+  const products = rankHybridCandidates({
+    query,
+    extracted,
+    structuredRows,
+    vectorOnlyRows,
+    vectorCandidates,
+    attrsByProduct,
+    limit,
+  })
+
+  // 5. Tích hợp Hệ thống Khuyến nghị (Similar / Alternative Products):
+  //    Không chỉ tìm chính xác mà còn gợi ý sản phẩm tương đồng (Qdrant Recommend + nới lỏng hãng/giá ±25%).
+  const recommendedProducts: HybridRecommendedProduct[] = []
+  if (options.includeRecommendations !== false) {
+    const recLimit = Math.max(1, Math.min(12, options.recommendationLimit ?? 6))
+    const seenIds = new Set<number>(products.map((p) => p.id))
+
+    // 5a. Dựa trên Top sản phẩm khớp để gọi Content-based Similar Products trên Qdrant
+    const seedIds = products.slice(0, 2).map((p) => p.id)
+    for (const seedId of seedIds) {
+      if (recommendedProducts.length >= recLimit) break
+      try {
+        const similars = await getSimilarProducts(seedId, recLimit)
+        for (const item of similars) {
+          if (recommendedProducts.length >= recLimit) break
+          if (seenIds.has(item.id)) continue
+          seenIds.add(item.id)
+          recommendedProducts.push({
+            id: item.id,
+            productId: item.productId,
+            name: item.name,
+            slug: item.slug,
+            basePrice: item.basePrice,
+            price: item.price,
+            finalPrice: item.finalPrice ?? item.price,
+            categoryName: item.categoryName,
+            brandName: item.brandName,
+            imageUrl: item.imageUrl,
+            availableQuantity: item.availableQuantity,
+            similarityScore: item.similarityScore,
+            recommendationReason: item.recommendationReason ?? 'Sản phẩm tương đồng về thông số & công năng',
+          })
+        }
+      } catch (err) {
+        console.warn('Hybrid similar recommendation warning:', err instanceof Error ? err.message : String(err))
       }
     }
 
-    // Nếu truy vấn có trích xuất thuộc tính kỹ thuật nhưng sản phẩm khớp ít nhất 1 thuộc tính → ưu tiên cao
-    let structuredScore = 0
-    if (extracted.category) structuredScore += 2.0
-    if (extracted.brand) structuredScore += 2.0
-    if (extracted.attributes.length > 0) {
-      structuredScore += (matchedAttributes.length / extracted.attributes.length) * 4.0
-    }
-    const kwHits = queryKeywords.filter((kw) => fullText.includes(kw)).length
-    if (queryKeywords.length > 0) {
-      structuredScore += (kwHits / queryKeywords.length) * 2.0
-    }
+    // 5b. Nếu kết quả khớp ít/rỗng (vd khách lọc hãng/giá quá chặt) -> nới lỏng hãng & khoảng giá ±25% trong cùng danh mục + vector
+    if (recommendedProducts.length < recLimit) {
+      const relaxedMin = extracted.minPrice !== null ? Math.floor(extracted.minPrice * 0.75) : null
+      const relaxedMax = extracted.maxPrice !== null ? Math.ceil(extracted.maxPrice * 1.25) : null
+      const vectorIds = toSafeIdList(vectorCandidates.map((c) => c.productId).filter((id) => !seenIds.has(id)))
 
-    // Nếu không có filter cứng và không khớp keyword nào thì bỏ qua để ưu tiên vector
-    if (!hasHardStructuredFilter && kwHits === 0) continue
+      const relaxedRes = await pool.request()
+        .input('category', sql.NVarChar(150), extracted.category ? `%${extracted.category}%` : null)
+        .input('minPrice', sql.Decimal(18, 2), relaxedMin)
+        .input('maxPrice', sql.Decimal(18, 2), relaxedMax)
+        .query(`${PRODUCT_SELECT}
+          AND (@category IS NULL OR c.CategoryName LIKE @category)
+          AND (@minPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) >= @minPrice)
+          AND (@maxPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) <= @maxPrice)
+        `)
 
-    scoredStructured.push({ row, structuredScore, matchedAttributes })
-  }
+      const vectorScoreMap = new Map(vectorCandidates.map((c) => [c.productId, c.score]))
+      const relaxedRows = relaxedRes.recordset
+        .map(mapRow)
+        .filter((row) => !seenIds.has(row.id))
+        .sort((a, b) => (vectorScoreMap.get(b.id) ?? 0) - (vectorScoreMap.get(a.id) ?? 0))
 
-  scoredStructured.sort((a, b) => b.structuredScore - a.structuredScore)
+      for (const row of relaxedRows) {
+        if (recommendedProducts.length >= recLimit) break
+        seenIds.add(row.id)
+        const vScore = vectorScoreMap.get(row.id)
+        recommendedProducts.push({
+          id: row.id,
+          productId: row.id,
+          name: row.name,
+          slug: row.slug,
+          basePrice: row.basePrice,
+          price: row.price,
+          finalPrice: row.price,
+          categoryName: row.categoryName,
+          brandName: row.brandName,
+          imageUrl: row.imageUrl,
+          availableQuantity: row.availableQuantity,
+          similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
+          recommendationReason: extracted.brand || extracted.maxPrice || extracted.minPrice
+            ? 'Gợi ý thay thế tương đồng (mở rộng hãng / phân khúc giá ±25%)'
+            : 'Gợi ý tương đồng theo ngữ nghĩa Vector',
+        })
+      }
 
-  const fusedMap = new Map<number, {
-    product: HybridSearchResult['products'][number]
-    finalScore: number
-  }>()
-
-  scoredStructured.forEach((entry, idx) => {
-    const id = Number(entry.row.id)
-    const vec = vectorRankMap.get(id)
-    const structRrf = 1 / (RRF_K + idx + 1)
-    const vecRrf = vec ? (1 / (RRF_K + vec.rank)) : 0
-    const attrBonus = entry.matchedAttributes.length * 0.015
-    const finalScore = structRrf + vecRrf + attrBonus + (vec ? vec.score * 0.02 : 0)
-
-    fusedMap.set(id, {
-      finalScore,
-      product: {
-        id,
-        productId: id,
-        name: String(entry.row.name),
-        slug: String(entry.row.slug),
-        basePrice: Number(entry.row.basePrice),
-        price: entry.row.price !== null ? Number(entry.row.price) : null,
-        finalPrice: entry.row.price !== null ? Number(entry.row.price) : null,
-        categoryName: String(entry.row.categoryName),
-        brandName: String(entry.row.brandName),
-        imageUrl: entry.row.imageUrl ? String(entry.row.imageUrl) : null,
-        availableQuantity: Number(entry.row.availableQuantity),
-        matchType: vec ? 'hybrid' : 'structured',
-        score: Number(finalScore.toFixed(4)),
-        matchedAttributes: entry.matchedAttributes,
-      },
-    })
-  })
-
-  // Bổ sung ứng viên chỉ đến từ Vector Semantic Search nếu danh sách chưa đủ limit
-  const missingVectorIds = vectorCandidates
-    .map((c) => c.productId)
-    .filter((id) => !fusedMap.has(id))
-    .slice(0, Math.max(limit, 8))
-
-  if (missingVectorIds.length > 0) {
-    const extraReq = pool.request()
-    const idParams = missingVectorIds.map((id, idx) => {
-      const p = `vid_${idx}`
-      extraReq.input(p, sql.BigInt, id)
-      return `@${p}`
-    })
-    const extraRes = await extraReq.query(`
-      SELECT
-        p.ProductId AS id, p.ProductName AS name, p.Slug AS slug, p.BasePrice AS basePrice,
-        c.CategoryName AS categoryName, b.BrandName AS brandName, image.ImageUrl AS imageUrl,
-        sku.Price AS price, ISNULL(inventory.AvailableQuantity, 0) AS availableQuantity
-      FROM dbo.Product p
-      INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
-      INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
-      OUTER APPLY (SELECT TOP (1) ImageUrl FROM dbo.ProductImage WHERE ProductId = p.ProductId ORDER BY IsPrimary DESC, SortOrder) image
-      OUTER APPLY (SELECT TOP (1) Price FROM dbo.ProductSku WHERE ProductId = p.ProductId AND Status = 'Active' ORDER BY Price) sku
-      OUTER APPLY (SELECT SUM(QuantityOnHand - QuantityReserved) AS AvailableQuantity FROM dbo.Inventory i INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active') inventory
-      WHERE p.ProductId IN (${idParams.join(',')}) AND p.Status = 'Active'
-    `)
-
-    for (const row of extraRes.recordset) {
-      const id = Number(row.id)
-      const vec = vectorRankMap.get(id)!
-      const finalScore = (1 / (RRF_K + vec.rank)) + vec.score * 0.015
-      fusedMap.set(id, {
-        finalScore,
-        product: {
-          id,
-          productId: id,
-          name: String(row.name),
-          slug: String(row.slug),
-          basePrice: Number(row.basePrice),
-          price: row.price !== null ? Number(row.price) : null,
-          finalPrice: row.price !== null ? Number(row.price) : null,
-          categoryName: String(row.categoryName),
-          brandName: String(row.brandName),
-          imageUrl: row.imageUrl ? String(row.imageUrl) : null,
-          availableQuantity: Number(row.availableQuantity),
-          matchType: 'semantic',
-          score: Number(finalScore.toFixed(4)),
-          matchedAttributes: [],
-        },
-      })
+      // 5c. Nếu vẫn còn chỗ và có vector candidates ngoài bộ lọc
+      if (recommendedProducts.length < recLimit && vectorIds.length > 0) {
+        const remainingIds = vectorIds.filter((id) => !seenIds.has(id)).slice(0, recLimit - recommendedProducts.length)
+        if (remainingIds.length > 0) {
+          const extraVecRes = await pool.request().query(`${PRODUCT_SELECT} AND p.ProductId IN (${remainingIds.join(',')})`)
+          for (const row of extraVecRes.recordset.map(mapRow)) {
+            if (recommendedProducts.length >= recLimit) break
+            if (seenIds.has(row.id)) continue
+            seenIds.add(row.id)
+            const vScore = vectorScoreMap.get(row.id)
+            recommendedProducts.push({
+              id: row.id,
+              productId: row.id,
+              name: row.name,
+              slug: row.slug,
+              basePrice: row.basePrice,
+              price: row.price,
+              finalPrice: row.price,
+              categoryName: row.categoryName,
+              brandName: row.brandName,
+              imageUrl: row.imageUrl,
+              availableQuantity: row.availableQuantity,
+              similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
+              recommendationReason: 'Gợi ý tương đồng theo ngữ nghĩa tìm kiếm',
+            })
+          }
+        }
+      }
     }
   }
-
-  const rankedProducts = [...fusedMap.values()]
-    .sort((a, b) => b.finalScore - a.finalScore)
-    .slice(0, limit)
-    .map((entry) => entry.product)
 
   return {
     extracted,
-    products: rankedProducts,
+    products,
+    recommendedProducts,
   }
 }

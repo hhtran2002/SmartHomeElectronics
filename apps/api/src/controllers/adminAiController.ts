@@ -1,6 +1,12 @@
 import type { NextFunction, Request, Response } from 'express'
+import type { AuthRequest } from '../auth.js'
 import { getImageIndexStatus, indexProductImageCatalog } from '../services/imageSearchService.js'
 import { getRagStatus, indexProductCatalog } from '../services/ragIndexService.js'
+import {
+  getEvaluationHistory,
+  getLatestSavedEvaluation,
+  runAiEvaluation,
+} from '../services/aiEvaluationService.js'
 
 export async function getCatalogIndexStatus(_request: Request, response: Response, next: NextFunction) {
   try {
@@ -34,29 +40,34 @@ export async function reindexCatalogImages(_request: Request, response: Response
   }
 }
 
-let cachedEvaluationReport: any = null
-let evaluationInFlight: Promise<any> | null = null
+let evaluationInFlight: Promise<Awaited<ReturnType<typeof runAiEvaluation>>> | null = null
 
-export async function getAiEvaluationReport(_request: Request, response: Response, next: NextFunction) {
+export async function getAiEvaluationReport(request: AuthRequest, response: Response, next: NextFunction) {
   try {
-    const { runAiEvaluation } = await import('../services/aiEvaluationService.js')
-    if (!cachedEvaluationReport) {
-      evaluationInFlight ??= runAiEvaluation().finally(() => { evaluationInFlight = null })
-      cachedEvaluationReport = await evaluationInFlight
+    let report = await getLatestSavedEvaluation()
+    // Chỉ chạy lần đầu duy nhất nếu CSDL chưa có bản báo cáo nào; các lần sau đọc thẳng bản đã lưu ổn định.
+    if (!report) {
+      evaluationInFlight ??= runAiEvaluation({ userId: request.user?.userId ?? null, saveToDb: true })
+        .finally(() => { evaluationInFlight = null })
+      report = await evaluationInFlight
     }
-    response.json({ data: cachedEvaluationReport })
+    const history = await getEvaluationHistory(6).catch(() => [])
+    response.json({ data: report, history })
   } catch (error) {
     next(error)
   }
 }
 
-export async function runAiEvaluationBenchmark(_request: Request, response: Response, next: NextFunction) {
+export async function runAiEvaluationBenchmark(request: AuthRequest, response: Response, next: NextFunction) {
   try {
-    const { runAiEvaluation } = await import('../services/aiEvaluationService.js')
-    cachedEvaluationReport = await runAiEvaluation()
-    response.json({ data: cachedEvaluationReport })
+    const rawRepeat = Number(request.body?.repeatCount ?? 20)
+    const repeatCount = Number.isInteger(rawRepeat) ? Math.max(3, Math.min(30, rawRepeat)) : 20
+    evaluationInFlight ??= runAiEvaluation({ userId: request.user?.userId ?? null, saveToDb: true, repeatCount })
+      .finally(() => { evaluationInFlight = null })
+    const report = await evaluationInFlight
+    const history = await getEvaluationHistory(6).catch(() => [])
+    response.json({ data: report, history })
   } catch (error) {
     next(error)
   }
 }
-

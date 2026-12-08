@@ -4,8 +4,15 @@ export type SerialFilters = {
   search?: string
   status?: string
   skuId?: number
+  warehouseId?: number
   page?: number
   pageSize?: number
+}
+
+export type ManualSerialInput = {
+  serialNumber: string
+  costPrice: number
+  modelYear?: number | null
 }
 
 export type SerialReportFilters = {
@@ -25,6 +32,7 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
   const countReq = pool.request()
     .input('status', sql.VarChar(50), filters.status && filters.status !== 'All' ? filters.status : null)
     .input('skuId', sql.BigInt, filters.skuId && filters.skuId > 0 ? filters.skuId : null)
+    .input('warehouseId', sql.BigInt, filters.warehouseId && filters.warehouseId > 0 ? filters.warehouseId : null)
     .input('search', sql.NVarChar(200), searchPattern)
 
   const countResult = await countReq.query(`
@@ -35,6 +43,7 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
     LEFT JOIN dbo.SalesOrder so ON so.OrderId = ps.OrderId
     WHERE (@status IS NULL OR ps.Status = @status)
       AND (@skuId IS NULL OR ps.SkuId = @skuId)
+      AND (@warehouseId IS NULL OR ps.WarehouseId = @warehouseId)
       AND (@search IS NULL OR ps.SerialNumber LIKE @search OR p.ProductName LIKE @search OR sku.SkuCode LIKE @search OR so.OrderCode LIKE @search)
   `)
 
@@ -43,6 +52,7 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
   const dataReq = pool.request()
     .input('status', sql.VarChar(50), filters.status && filters.status !== 'All' ? filters.status : null)
     .input('skuId', sql.BigInt, filters.skuId && filters.skuId > 0 ? filters.skuId : null)
+    .input('warehouseId', sql.BigInt, filters.warehouseId && filters.warehouseId > 0 ? filters.warehouseId : null)
     .input('search', sql.NVarChar(200), searchPattern)
     .input('offset', sql.Int, offset)
     .input('pageSize', sql.Int, pageSize)
@@ -58,7 +68,9 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
       w.WarehouseId AS warehouseId,
       w.WarehouseName AS warehouseName,
       ps.CostPrice AS costPrice,
+      ps.ModelYear AS modelYear,
       ps.Status AS status,
+      ps.StockInReceiptId AS stockInReceiptId,
       ps.OrderId AS orderId,
       so.OrderCode AS orderCode,
       ps.SoldPrice AS soldPrice,
@@ -71,6 +83,7 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
     LEFT JOIN dbo.SalesOrder so ON so.OrderId = ps.OrderId
     WHERE (@status IS NULL OR ps.Status = @status)
       AND (@skuId IS NULL OR ps.SkuId = @skuId)
+      AND (@warehouseId IS NULL OR ps.WarehouseId = @warehouseId)
       AND (@search IS NULL OR ps.SerialNumber LIKE @search OR p.ProductName LIKE @search OR sku.SkuCode LIKE @search OR so.OrderCode LIKE @search)
     ORDER BY ps.SerialId DESC
     OFFSET @offset ROWS FETCH NEXT @pageSize ROWS ONLY
@@ -87,7 +100,9 @@ export async function getAdminSerials(filters: SerialFilters = {}) {
       warehouseId: Number(row.warehouseId),
       warehouseName: String(row.warehouseName),
       costPrice: Number(row.costPrice),
+      modelYear: row.modelYear !== null && row.modelYear !== undefined ? Number(row.modelYear) : null,
       status: String(row.status),
+      stockInReceiptId: row.stockInReceiptId ? Number(row.stockInReceiptId) : null,
       orderId: row.orderId ? Number(row.orderId) : null,
       orderCode: row.orderCode ? String(row.orderCode) : null,
       soldPrice: row.soldPrice !== null ? Number(row.soldPrice) : null,
@@ -174,6 +189,133 @@ export async function getSerialProfitReport(filters: SerialReportFilters = {}) {
     },
     items,
   }
+}
+
+/**
+ * Ghi nhận từng mã Serial vật lý do nhân viên kho nhập tay/quét mã vạch, kèm giá nhập & năm sản xuất riêng,
+ * chạy TRONG CÙNG transaction của phiếu nhập để đảm bảo toàn vẹn tồn kho.
+ */
+export async function insertManualSerialsInTransaction(
+  tx: TxRequestFactory,
+  params: {
+    productId: number
+    skuId: number
+    warehouseId: number
+    stockInReceiptId: number
+    items: ManualSerialInput[]
+  },
+) {
+  const seen = new Set<string>()
+  const normalizedItems = params.items.map((item, idx) => {
+    const sn = String(item.serialNumber ?? '').trim()
+    if (!sn) {
+      throw new Error(`Dòng sản phẩm #${idx + 1} chưa nhập mã Serial (S/N).`)
+    }
+    if (sn.length > 100) {
+      throw new Error(`Mã Serial "${sn.slice(0, 20)}..." vượt quá 100 ký tự.`)
+    }
+    const key = sn.toUpperCase()
+    if (seen.has(key)) {
+      throw new Error(`Mã Serial "${sn}" bị trùng lặp trong cùng phiếu nhập.`)
+    }
+    seen.add(key)
+
+    const costPrice = Number(item.costPrice)
+    if (!Number.isFinite(costPrice) || costPrice <= 0) {
+      throw new Error(`Giá nhập của mã Serial "${sn}" phải lớn hơn 0.`)
+    }
+
+    let modelYear: number | null = null
+    if (item.modelYear !== null && item.modelYear !== undefined && String(item.modelYear).trim() !== '') {
+      const y = Number(item.modelYear)
+      if (!Number.isInteger(y) || y < 2010 || y > 2035) {
+        throw new Error(`Đời / năm sản xuất của mã Serial "${sn}" không hợp lệ (2010–2035).`)
+      }
+      modelYear = y
+    }
+
+    return { serialNumber: sn, costPrice, modelYear }
+  })
+
+  // Kiểm tra trùng mã S/N đã tồn tại trong CSDL
+  for (const item of normalizedItems) {
+    const dup = await tx()
+      .input('sn', sql.NVarChar(100), item.serialNumber)
+      .query('SELECT TOP (1) SerialId FROM dbo.ProductSerial WITH (UPDLOCK, HOLDLOCK) WHERE SerialNumber = @sn')
+    if (dup.recordset.length > 0) {
+      throw new Error(`Mã Serial "${item.serialNumber}" đã tồn tại trong hệ thống kho. Vui lòng kiểm tra lại tem máy vật lý.`)
+    }
+  }
+
+  const createdSerials: string[] = []
+  for (const item of normalizedItems) {
+    await tx()
+      .input('prodId', sql.BigInt, params.productId)
+      .input('skuId', sql.BigInt, params.skuId)
+      .input('whId', sql.BigInt, params.warehouseId)
+      .input('sn', sql.NVarChar(100), item.serialNumber)
+      .input('cost', sql.Decimal(18, 2), item.costPrice)
+      .input('modelYear', sql.Int, item.modelYear)
+      .input('receiptId', sql.BigInt, params.stockInReceiptId)
+      .query(`
+        INSERT INTO dbo.ProductSerial (
+          ProductId, SkuId, WarehouseId, SerialNumber, CostPrice, ModelYear, Status, StockInReceiptId, CreatedAt, UpdatedAt
+        )
+        VALUES (
+          @prodId, @skuId, @whId, @sn, @cost, @modelYear, 'InStock', @receiptId, SYSDATETIME(), SYSDATETIME()
+        )
+      `)
+    createdSerials.push(item.serialNumber)
+  }
+
+  return createdSerials
+}
+
+export async function getInventorySkuSerials(warehouseId: number, skuId: number, status?: string) {
+  const pool = await getPool()
+  const result = await pool.request()
+    .input('warehouseId', sql.BigInt, warehouseId)
+    .input('skuId', sql.BigInt, skuId)
+    .input('status', sql.VarChar(50), status && status !== 'All' ? status : null)
+    .query(`
+      SELECT
+        ps.SerialId AS serialId,
+        ps.SerialNumber AS serialNumber,
+        ps.CostPrice AS costPrice,
+        ps.ModelYear AS modelYear,
+        ps.Status AS status,
+        ps.StockInReceiptId AS stockInReceiptId,
+        sir.ReceiptCode AS stockInReceiptCode,
+        ps.OrderId AS orderId,
+        so.OrderCode AS orderCode,
+        ps.SoldPrice AS soldPrice,
+        ps.SoldAt AS soldAt,
+        ps.CreatedAt AS createdAt
+      FROM dbo.ProductSerial ps
+      LEFT JOIN dbo.StockInReceipt sir ON sir.StockInReceiptId = ps.StockInReceiptId
+      LEFT JOIN dbo.SalesOrder so ON so.OrderId = ps.OrderId
+      WHERE ps.WarehouseId = @warehouseId
+        AND ps.SkuId = @skuId
+        AND (@status IS NULL OR ps.Status = @status)
+      ORDER BY
+        CASE WHEN ps.Status = 'InStock' THEN 0 ELSE 1 END,
+        ps.SerialId DESC
+    `)
+
+  return result.recordset.map((row) => ({
+    serialId: Number(row.serialId),
+    serialNumber: String(row.serialNumber),
+    costPrice: Number(row.costPrice),
+    modelYear: row.modelYear !== null && row.modelYear !== undefined ? Number(row.modelYear) : null,
+    status: String(row.status),
+    stockInReceiptId: row.stockInReceiptId ? Number(row.stockInReceiptId) : null,
+    stockInReceiptCode: row.stockInReceiptCode ? String(row.stockInReceiptCode) : null,
+    orderId: row.orderId ? Number(row.orderId) : null,
+    orderCode: row.orderCode ? String(row.orderCode) : null,
+    soldPrice: row.soldPrice !== null && row.soldPrice !== undefined ? Number(row.soldPrice) : null,
+    soldAt: row.soldAt ? new Date(row.soldAt).toISOString() : null,
+    createdAt: new Date(row.createdAt).toISOString(),
+  }))
 }
 
 export async function createSerialsForStockIn(

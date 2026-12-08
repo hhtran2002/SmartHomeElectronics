@@ -237,6 +237,21 @@ export type HybridSearchResponse = {
     score: number
     matchedAttributes: string[]
   }>
+  recommendedProducts?: Array<{
+    id: number
+    productId: number
+    name: string
+    slug: string
+    basePrice: number
+    price: number | null
+    finalPrice: number | null
+    categoryName: string
+    brandName: string
+    imageUrl: string | null
+    availableQuantity: number
+    similarityScore?: number
+    recommendationReason: string
+  }>
 }
 
 export type ProductListResponse = {
@@ -645,11 +660,36 @@ export type AdminWarehouse = {
   status: string
 }
 
+export type AdminSupplier = {
+  supplierId: number
+  supplierName: string
+  phone: string | null
+  email: string | null
+  address: string | null
+  status: string
+}
+
+export type AdminInventorySerial = {
+  serialId: number
+  serialNumber: string
+  costPrice: number
+  modelYear: number | null
+  status: string
+  stockInReceiptId: number | null
+  stockInReceiptCode: string | null
+  orderId: number | null
+  orderCode: string | null
+  soldPrice: number | null
+  soldAt: string | null
+  createdAt: string
+}
+
 export type AdminInventoryItem = {
   inventoryId: number
   warehouseId: number
   warehouseName: string
   skuId: number
+  productId?: number
   skuCode: string
   productName: string
   categoryName: string
@@ -660,13 +700,50 @@ export type AdminInventoryItem = {
   reorderLevel: number
   averageUnitCost: number
   updatedAt: string
+  serialInStockCount?: number
+  totalSerialCount?: number
 }
 
 export type AdminStockableSku = {
   skuId: number
   skuCode: string
+  productId?: number
   productName: string
   sellingPrice: number
+  defaultModelYear?: number | null
+  lastUnitCost?: number | null
+}
+
+export type PurchaseRequestStatus = 'Pending' | 'Approved' | 'Completed' | 'Rejected'
+export type PurchaseRequestReason = 'OutOfStock' | 'LowStock' | 'CustomerDemand' | 'Restock'
+
+export type PurchaseRequest = {
+  purchaseRequestId: number
+  requestCode: string
+  warehouseId: number
+  warehouseName: string
+  skuId: number
+  skuCode: string
+  productId: number
+  productName: string
+  supplierId: number | null
+  supplierName: string | null
+  requestedQuantity: number
+  currentAvailableQuantity: number
+  reorderLevel: number
+  reason: string
+  customerNote: string | null
+  status: PurchaseRequestStatus
+  requestedByUserId: number
+  requestedByName: string
+  approvedByUserId: number | null
+  approvedByName: string | null
+  approvedAt: string | null
+  rejectedReason: string | null
+  stockInReceiptId: number | null
+  stockInReceiptCode: string | null
+  createdAt: string
+  updatedAt: string
 }
 
 export type AdminStockMovement = {

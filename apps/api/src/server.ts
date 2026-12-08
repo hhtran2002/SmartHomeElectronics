@@ -18,6 +18,8 @@ import { adminReturnsRouter } from './routes/adminReturns.js'
 import { adminReviewsRouter } from './routes/adminReviews.js'
 import { adminUsersRouter } from './routes/adminUsers.js'
 import { adminSerialsRouter } from './routes/adminSerials.js'
+import { adminPurchaseRequestsRouter } from './routes/adminPurchaseRequests.js'
+import { adminMasterDataRouter } from './routes/adminMasterData.js'
 import { authRouter } from './routes/auth.js'
 import { brandsRouter } from './routes/brands.js'
 import { cartRouter } from './routes/cart.js'
@@ -81,6 +83,8 @@ app.use('/api/admin/returns', adminReturnsRouter)
 app.use('/api/admin/reviews', adminReviewsRouter)
 app.use('/api/admin/users', adminUsersRouter)
 app.use('/api/admin/serials', adminSerialsRouter)
+app.use('/api/admin/purchase-requests', adminPurchaseRequestsRouter)
+app.use('/api/admin/master-data', adminMasterDataRouter)
 
 app.use((
   error: unknown,

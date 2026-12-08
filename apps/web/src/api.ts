@@ -5,7 +5,11 @@ import type {
   AuthResponse,
   AdminDashboard,
   AdminInventoryItem,
+  AdminInventorySerial,
   AdminStockableSku,
+  AdminSupplier,
+  PurchaseRequest,
+  PurchaseRequestReason,
   AdminOrder,
   AdminOrderDetail,
   AdminProduct,
@@ -450,8 +454,21 @@ export function getAdminWarehouses(token: string) {
   return getJsonWithToken<{ data: AdminWarehouse[] }>('/api/admin/inventory/warehouses', token)
 }
 
+export function getAdminSuppliers(token: string) {
+  return getJsonWithToken<{ data: AdminSupplier[] }>('/api/admin/inventory/suppliers', token)
+}
+
 export function getAdminInventory(token: string) {
   return getJsonWithToken<{ data: AdminInventoryItem[] }>('/api/admin/inventory', token)
+}
+
+export function getAdminInventorySerials(warehouseId: number, skuId: number, token: string, status?: string) {
+  const params = new URLSearchParams({
+    warehouseId: String(warehouseId),
+    skuId: String(skuId),
+  })
+  if (status && status !== 'All') params.set('status', status)
+  return getJsonWithToken<{ data: AdminInventorySerial[] }>(`/api/admin/inventory/serials?${params.toString()}`, token)
 }
 
 export function getAdminStockableSkus(token: string) {
@@ -465,13 +482,68 @@ export function getAdminStockMovements(token: string) {
 export function createAdminStockIn(payload: {
   warehouseId: number
   skuId: number
-  quantity: number
-  unitCost: number
+  supplierId?: number | null
+  purchaseRequestId?: number | null
+  items: Array<{
+    serialNumber: string
+    costPrice: number
+    modelYear?: number | null
+  }>
   costWarningAccepted?: boolean
   note?: string
 }, token: string) {
-  return postJsonWithToken<{ data: { stockInReceiptId: number; receiptCode: string } }>(
+  return postJsonWithToken<{
+    data: {
+      stockInReceiptId: number
+      receiptCode: string
+      quantity: number
+      averageUnitCost: number
+      serialNumbers: string[]
+    }
+  }>(
     '/api/admin/inventory/stock-in',
+    token,
+    payload,
+  )
+}
+
+export function getAdminPurchaseRequestOptions(token: string) {
+  return getJsonWithToken<{
+    data: {
+      warehouses: AdminWarehouse[]
+      suppliers: AdminSupplier[]
+      skus: AdminStockableSku[]
+    }
+  }>('/api/admin/purchase-requests/options', token)
+}
+
+export function getAdminPurchaseRequests(token: string, status?: string) {
+  const query = status && status !== 'All' ? `?status=${encodeURIComponent(status)}` : ''
+  return getJsonWithToken<{ data: PurchaseRequest[] }>(`/api/admin/purchase-requests${query}`, token)
+}
+
+export function createAdminPurchaseRequest(payload: {
+  warehouseId: number
+  skuId: number
+  supplierId?: number | null
+  requestedQuantity: number
+  reason: PurchaseRequestReason
+  customerNote?: string
+}, token: string) {
+  return postJsonWithToken<{ data: { purchaseRequestId: number; requestCode: string; status: string } }>(
+    '/api/admin/purchase-requests',
+    token,
+    payload,
+  )
+}
+
+export function reviewAdminPurchaseRequest(
+  requestId: number,
+  payload: { action: 'Approved' | 'Rejected'; rejectedReason?: string },
+  token: string,
+) {
+  return patchJsonWithToken<{ data: { purchaseRequestId: number; status: string } }>(
+    `/api/admin/purchase-requests/${requestId}/review`,
     token,
     payload,
   )
@@ -1025,110 +1097,139 @@ export function parseAiQuery(query: string) {
   }>('/api/ai/parse-query', { query })
 }
 
+export type RepeatedBenchmarkCasePayload = {
+  id: string
+  name: string
+  type: 'text' | 'image' | 'recommendation'
+  query: string
+  targetId?: number
+  queryImageId?: number
+  expectedProductIds: number[]
+  sampleRetrievedIds: number[]
+  repeatCount: number
+  passedRuns: number
+  passRate: number
+  consistencyRate: number
+  avgPrecision: number
+  avgRecall: number
+  avgMrr: number
+  avgNdcg?: number
+  avgLatencyMs: number
+  runOutcomes: boolean[]
+}
+
+export type RepeatedBenchmarkPayload = {
+  repeatCount: number
+  totalScenarios: number
+  totalExecutions: number
+  totalPassedExecutions: number
+  overallPassRate: number
+  overallConsistencyRate: number
+  byModule: {
+    textSearch: { scenarios: number; executions: number; passedExecutions: number; passRate: number; consistencyRate: number; avgLatencyMs: number }
+    imageSearch: { scenarios: number; executions: number; passedExecutions: number; passRate: number; consistencyRate: number; avgLatencyMs: number }
+    recommendation: { scenarios: number; executions: number; passedExecutions: number; passRate: number; consistencyRate: number; avgLatencyMs: number }
+  }
+  cases: RepeatedBenchmarkCasePayload[]
+}
+
+export type AiEvaluationReportPayload = {
+  runId?: number
+  executedAt: string
+  source?: 'database' | 'live'
+  modelCard?: {
+    llmPrimary: string
+    llmFallback: string
+    embeddingModel: string
+    vectorDimension: number
+    vectorDatabase: string
+    hybridStrategy: string
+    imageStrategy: string
+    recommendationStrategy: string
+  }
+  methodology?: {
+    textSearch: string
+    imageSearch: string
+    recommendation: string
+  }
+  reliability?: {
+    totalPassed: number
+    totalCases: number
+    overallPassRate: number
+    avgLatencyMs: number
+    trustVerdict: string
+    byModule: {
+      textSearch: { passedCount: number; totalCount: number; passRate: number; avgLatencyMs: number }
+      imageSearch: { passedCount: number; totalCount: number; passRate: number; avgLatencyMs: number }
+      recommendation: { passedCount: number; totalCount: number; passRate: number; avgLatencyMs: number }
+    }
+  }
+  repeatedBenchmark?: RepeatedBenchmarkPayload
+  summary: {
+    textSearch: {
+      k: number
+      precisionAtK: number
+      recallAtK: number
+      mrr: number
+      sampleCount: number
+    }
+    imageSearch: {
+      k: number
+      precisionAtK: number
+      recallAtK: number
+      mrr?: number
+      sampleCount: number
+    }
+    recommendation: {
+      k: number
+      precisionAtK: number
+      recallAtK: number
+      hitRateAtK: number
+      ndcgAtK: number
+      sampleCount: number
+    }
+    overallScore: number
+  }
+  cases: Array<{
+    id: string
+    name: string
+    type: 'text' | 'image' | 'recommendation'
+    query: string
+    targetId?: number
+    queryImageId?: number
+    expectedProductIds: number[]
+    retrievedProductIds: number[]
+    precision: number
+    recall: number
+    reciprocalRank: number
+    hit: boolean
+    ndcg?: number
+    latencyMs?: number
+  }>
+}
+
+export type AiEvaluationHistoryItem = {
+  runId: number
+  runMode: string
+  repeatCount?: number
+  chatModel: string
+  embeddingModel: string
+  overallScore: number
+  executedAt: string
+}
+
 export function getAiEvaluationReport(token: string) {
   return getJsonWithToken<{
-    data: {
-      executedAt: string
-      methodology?: {
-        textSearch: string
-        imageSearch: string
-        recommendation: string
-      }
-      summary: {
-        textSearch: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          mrr: number
-          sampleCount: number
-        }
-        imageSearch: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          mrr?: number
-          sampleCount: number
-        }
-        recommendation: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          hitRateAtK: number
-          ndcgAtK: number
-          sampleCount: number
-        }
-        overallScore: number
-      }
-      cases: Array<{
-        id: string
-        name: string
-        type: 'text' | 'image' | 'recommendation'
-        query: string
-        targetId?: number
-        queryImageId?: number
-        expectedProductIds: number[]
-        retrievedProductIds: number[]
-        precision: number
-        recall: number
-        reciprocalRank: number
-        hit: boolean
-        ndcg?: number
-      }>
-    }
+    data: AiEvaluationReportPayload
+    history?: AiEvaluationHistoryItem[]
   }>('/api/admin/ai/evaluation', token)
 }
 
-export function runAiEvaluationBenchmark(token: string) {
+export function runAiEvaluationBenchmark(token: string, repeatCount = 20) {
   return postJsonWithToken<{
-    data: {
-      executedAt: string
-      methodology?: {
-        textSearch: string
-        imageSearch: string
-        recommendation: string
-      }
-      summary: {
-        textSearch: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          mrr: number
-          sampleCount: number
-        }
-        imageSearch: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          mrr?: number
-          sampleCount: number
-        }
-        recommendation: {
-          k: number
-          precisionAtK: number
-          recallAtK: number
-          hitRateAtK: number
-          ndcgAtK: number
-          sampleCount: number
-        }
-        overallScore: number
-      }
-      cases: Array<{
-        id: string
-        name: string
-        type: 'text' | 'image' | 'recommendation'
-        query: string
-        targetId?: number
-        queryImageId?: number
-        expectedProductIds: number[]
-        retrievedProductIds: number[]
-        precision: number
-        recall: number
-        reciprocalRank: number
-        hit: boolean
-        ndcg?: number
-      }>
-    }
-  }>('/api/admin/ai/evaluation/run', token, {})
+    data: AiEvaluationReportPayload
+    history?: AiEvaluationHistoryItem[]
+  }>('/api/admin/ai/evaluation/run', token, { repeatCount })
 }
 
 
@@ -1228,6 +1329,108 @@ export function deleteAdminCategoryAttribute(categoryId: number, attributeId: nu
   return deleteJsonWithToken<{ data: { attributeId: number } }>(
     `/api/admin/categories/${categoryId}/attributes/${attributeId}`,
     token,
+  )
+}
+
+export type MasterBrand = {
+  brandId: number
+  brandName: string
+  country: string | null
+  description: string | null
+  status: 'Active' | 'Inactive'
+  productCount: number
+}
+
+export type MasterWarehouse = {
+  warehouseId: number
+  warehouseName: string
+  address: string | null
+  status: 'Active' | 'Inactive'
+  skuCount: number
+  totalStock: number
+}
+
+export type MasterSupplier = {
+  supplierId: number
+  supplierName: string
+  phone: string | null
+  email: string | null
+  address: string | null
+  status: 'Active' | 'Inactive'
+  receiptCount: number
+}
+
+export type MasterPaymentMethod = {
+  paymentMethodId: number
+  methodCode: string
+  methodName: string
+  status: 'Active' | 'Inactive'
+}
+
+export function getMasterBrands(token: string) {
+  return getJsonWithToken<{ data: MasterBrand[] }>('/api/admin/master-data/brands', token)
+}
+
+export function createMasterBrand(payload: { brandName: string; country?: string; description?: string }, token: string) {
+  return postJsonWithToken<{ data: MasterBrand }>('/api/admin/master-data/brands', token, payload)
+}
+
+export function updateMasterBrand(
+  brandId: number,
+  payload: { brandName: string; country?: string; description?: string; status: 'Active' | 'Inactive' },
+  token: string,
+) {
+  return putJsonWithToken<{ data: MasterBrand }>(`/api/admin/master-data/brands/${brandId}`, token, payload)
+}
+
+export function getMasterWarehouses(token: string) {
+  return getJsonWithToken<{ data: MasterWarehouse[] }>('/api/admin/master-data/warehouses', token)
+}
+
+export function createMasterWarehouse(payload: { warehouseName: string; address?: string }, token: string) {
+  return postJsonWithToken<{ data: MasterWarehouse }>('/api/admin/master-data/warehouses', token, payload)
+}
+
+export function updateMasterWarehouse(
+  warehouseId: number,
+  payload: { warehouseName: string; address?: string; status: 'Active' | 'Inactive' },
+  token: string,
+) {
+  return putJsonWithToken<{ data: MasterWarehouse }>(`/api/admin/master-data/warehouses/${warehouseId}`, token, payload)
+}
+
+export function getMasterSuppliers(token: string) {
+  return getJsonWithToken<{ data: MasterSupplier[] }>('/api/admin/master-data/suppliers', token)
+}
+
+export function createMasterSupplier(
+  payload: { supplierName: string; phone?: string; email?: string; address?: string },
+  token: string,
+) {
+  return postJsonWithToken<{ data: MasterSupplier }>('/api/admin/master-data/suppliers', token, payload)
+}
+
+export function updateMasterSupplier(
+  supplierId: number,
+  payload: { supplierName: string; phone?: string; email?: string; address?: string; status: 'Active' | 'Inactive' },
+  token: string,
+) {
+  return putJsonWithToken<{ data: MasterSupplier }>(`/api/admin/master-data/suppliers/${supplierId}`, token, payload)
+}
+
+export function getMasterPaymentMethods(token: string) {
+  return getJsonWithToken<{ data: MasterPaymentMethod[] }>('/api/admin/master-data/payment-methods', token)
+}
+
+export function updateMasterPaymentMethod(
+  paymentMethodId: number,
+  payload: { methodName: string; status: 'Active' | 'Inactive' },
+  token: string,
+) {
+  return putJsonWithToken<{ data: MasterPaymentMethod }>(
+    `/api/admin/master-data/payment-methods/${paymentMethodId}`,
+    token,
+    payload,
   )
 }
 
@@ -1377,7 +1580,7 @@ export function getCartRecommendations(skuIds: number[], limit = 4) {
   }>('/api/products/recommendations/cart', { skuIds, limit })
 }
 
-export function searchProductsHybrid(query: string, limit = 8) {
+export function searchProductsHybrid(query: string, limit = 12) {
   return postJson<{
     data: {
       extracted: {
@@ -1404,6 +1607,21 @@ export function searchProductsHybrid(query: string, limit = 8) {
         matchType: 'structured' | 'semantic' | 'hybrid'
         score: number
         matchedAttributes: string[]
+      }>
+      recommendedProducts?: Array<{
+        id: number
+        productId: number
+        name: string
+        slug: string
+        basePrice: number
+        price: number | null
+        finalPrice: number | null
+        categoryName: string
+        brandName: string
+        imageUrl: string | null
+        availableQuantity: number
+        similarityScore?: number
+        recommendationReason: string
       }>
     }
   }>('/api/ai/hybrid-search', { query, limit })

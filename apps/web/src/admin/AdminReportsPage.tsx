@@ -6,6 +6,8 @@ import {
   searchReportCustomers,
   getAiEvaluationReport,
   runAiEvaluationBenchmark,
+  type AiEvaluationHistoryItem,
+  type AiEvaluationReportPayload,
 } from '../api'
 import type { AdminReports, CustomerSalesReport, ReportCustomerSummary } from '../types'
 import { formatPrice } from '../utils'
@@ -39,54 +41,7 @@ type ProfitReportData = {
   }>
 }
 
-type AiEvaluationData = {
-  executedAt: string
-  methodology?: {
-    textSearch: string
-    imageSearch: string
-    recommendation: string
-  }
-  summary: {
-    textSearch: {
-      k: number
-      precisionAtK: number
-      recallAtK: number
-      mrr: number
-      sampleCount: number
-    }
-    imageSearch: {
-      k: number
-      precisionAtK: number
-      recallAtK: number
-      mrr?: number
-      sampleCount: number
-    }
-    recommendation: {
-      k: number
-      precisionAtK: number
-      recallAtK: number
-      hitRateAtK: number
-      ndcgAtK: number
-      sampleCount: number
-    }
-    overallScore: number
-  }
-  cases: Array<{
-    id: string
-    name: string
-    type: 'text' | 'image' | 'recommendation'
-    query: string
-    targetId?: number
-    queryImageId?: number
-    expectedProductIds: number[]
-    retrievedProductIds: number[]
-    precision: number
-    recall: number
-    reciprocalRank: number
-    hit: boolean
-    ndcg?: number
-  }>
-}
+type AiEvaluationData = AiEvaluationReportPayload
 
 function canViewReports(roles: string[]) {
   return roles.includes('OrderAdmin') || roles.includes('SystemAdmin')
@@ -125,8 +80,11 @@ export function AdminReportsPage({ roles, token }: Props) {
 
   // AI Evaluation benchmark state
   const [aiReport, setAiReport] = useState<AiEvaluationData | null>(null)
+  const [aiHistory, setAiHistory] = useState<AiEvaluationHistoryItem[]>([])
   const [evalRunning, setEvalRunning] = useState(false)
+  const [repeatCountInput, setRepeatCountInput] = useState<number>(20)
   const [evalFilterType, setEvalFilterType] = useState<'all' | 'text' | 'image' | 'recommendation'>('all')
+  const [repeatedFilterType, setRepeatedFilterType] = useState<'all' | 'text' | 'image' | 'recommendation'>('all')
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState<'all' | 'OutOfStock' | 'LowStock' | 'Healthy'>('all')
 
   const products = useMemo(() => {
@@ -154,6 +112,12 @@ export function AdminReportsPage({ roles, token }: Props) {
     return aiReport.cases.filter((c) => c.type === evalFilterType)
   }, [aiReport, evalFilterType])
 
+  const filteredRepeatedCases = useMemo(() => {
+    const list = aiReport?.repeatedBenchmark?.cases ?? []
+    if (repeatedFilterType === 'all') return list
+    return list.filter((c) => c.type === repeatedFilterType)
+  }, [aiReport, repeatedFilterType])
+
   async function loadReports() {
     setLoading(true)
     setError('')
@@ -168,6 +132,7 @@ export function AdminReportsPage({ roles, token }: Props) {
       } else if (mode === 'ai-eval') {
         const evalPayload = await getAiEvaluationReport(token)
         setAiReport(evalPayload.data)
+        setAiHistory(evalPayload.history ?? [])
       } else {
         const payload = await getAdminReports(token, filters)
         setReports(payload.data)
@@ -182,8 +147,9 @@ export function AdminReportsPage({ roles, token }: Props) {
     setEvalRunning(true)
     setError('')
     try {
-      const res = await runAiEvaluationBenchmark(token)
+      const res = await runAiEvaluationBenchmark(token, repeatCountInput)
       setAiReport(res.data)
+      setAiHistory(res.history ?? [])
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không chạy được benchmark kiểm thử AI.')
     } finally {
@@ -256,31 +222,50 @@ export function AdminReportsPage({ roles, token }: Props) {
         </section>
       ) : (
         <section className="report-filter-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-          <div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span style={{ fontSize: '13px', color: '#64748b' }}>
-              Thời điểm chạy kiểm thử gần nhất: <strong style={{ color: '#0f172a' }}>{aiReport?.executedAt ? new Date(aiReport.executedAt).toLocaleString('vi-VN') : 'Đang tải hoặc chưa có'}</strong>
+              Báo cáo lưu trong CSDL ({aiReport?.runId ? `Run #${aiReport.runId}` : 'Mới nhất'}):{' '}
+              <strong style={{ color: '#0f172a' }}>{aiReport?.executedAt ? new Date(aiReport.executedAt).toLocaleString('vi-VN') : 'Đang tải hoặc chưa có'}</strong>
             </span>
+            <small style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>
+              💾 Hiển thị trực tiếp bản báo cáo đã lưu ổn định (không tự gọi API realtime để tiết kiệm quota).
+            </small>
           </div>
-          <button
-            type="button"
-            disabled={evalRunning || loading}
-            onClick={() => void handleRunBenchmark()}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: '#0284c7',
-              color: '#fff',
-              border: 'none',
-              padding: '8px 18px',
-              borderRadius: '6px',
-              fontWeight: 600,
-              cursor: evalRunning ? 'not-allowed' : 'pointer',
-              boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
-            }}
-          >
-            {evalRunning ? `🔄 Đang kiểm thử ${aiReport?.cases.length ?? 22} kịch bản...` : '▶️ Chạy lại kiểm thử Benchmark'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+              Số lần lặp / kịch bản:
+              <select
+                value={repeatCountInput}
+                disabled={evalRunning || loading}
+                onChange={(e) => setRepeatCountInput(Number(e.target.value))}
+                style={{ padding: '6px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '12px', fontWeight: 700 }}
+              >
+                <option value={5}>5 lần</option>
+                <option value={10}>10 lần</option>
+                <option value={20}>20 lần (Chuẩn)</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              disabled={evalRunning || loading}
+              onClick={() => void handleRunBenchmark()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                background: '#0284c7',
+                color: '#fff',
+                border: 'none',
+                padding: '8px 18px',
+                borderRadius: '6px',
+                fontWeight: 600,
+                cursor: evalRunning ? 'not-allowed' : 'pointer',
+                boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+              }}
+            >
+              {evalRunning ? `🔄 Đang chạy kiểm thử lặp ${repeatCountInput} lần...` : '▶️ Chạy kiểm thử & Lưu báo cáo mới'}
+            </button>
+          </div>
         </section>
       )}
 
@@ -681,6 +666,76 @@ export function AdminReportsPage({ roles, token }: Props) {
             </div>
           </section>
 
+          {aiReport.modelCard && (
+            <section className="admin-panel-card" style={{ background: '#ffffff', border: '1px solid #cbd5e1', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+                <div>
+                  <span className="eyebrow">Hồ sơ Mô hình AI (Model Card &amp; Độ tin cậy)</span>
+                  <h3 style={{ margin: '2px 0 0', fontSize: '17px' }}>Kiến trúc mô hình đang tích hợp trong hệ thống</h3>
+                </div>
+                {aiReport.reliability && (
+                  <span style={{ padding: '5px 12px', borderRadius: '999px', fontSize: '12px', fontWeight: 700, background: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                    ✅ {aiReport.reliability.trustVerdict}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', fontSize: '12px' }}>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>LLM Chính (Phân tích &amp; Tư vấn)</span>
+                  <strong style={{ color: '#0f172a', fontSize: '13px' }}>{aiReport.modelCard.llmPrimary}</strong>
+                  <small style={{ display: 'block', color: '#475569' }}>Dự phòng: {aiReport.modelCard.llmFallback}</small>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>Mô hình Embedding Đa phương thức</span>
+                  <strong style={{ color: '#0f172a', fontSize: '13px' }}>{aiReport.modelCard.embeddingModel}</strong>
+                  <small style={{ display: 'block', color: '#475569' }}>Vector {aiReport.modelCard.vectorDimension} chiều (Text + Image)</small>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+                  <span style={{ color: '#64748b', display: 'block' }}>Cơ sở dữ liệu Vector</span>
+                  <strong style={{ color: '#0f172a', fontSize: '13px' }}>{aiReport.modelCard.vectorDatabase}</strong>
+                  <small style={{ display: 'block', color: '#475569' }}>Collection: products &amp; product_images</small>
+                </div>
+                {aiReport.repeatedBenchmark ? (
+                  <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                    <span style={{ color: '#166534', display: 'block' }}>
+                      Kiểm thử lặp {aiReport.repeatedBenchmark.repeatCount} lần / kịch bản ({aiReport.repeatedBenchmark.totalScenarios} kịch bản)
+                    </span>
+                    <strong style={{ color: '#15803d', fontSize: '15px' }}>
+                      {aiReport.repeatedBenchmark.totalPassedExecutions} / {aiReport.repeatedBenchmark.totalExecutions} lượt đúng ({aiReport.repeatedBenchmark.overallPassRate}%)
+                    </strong>
+                    <small style={{ display: 'block', color: '#166534' }}>
+                      Độ nhất quán (Consistency): <strong>{aiReport.repeatedBenchmark.overallConsistencyRate}%</strong>
+                    </small>
+                  </div>
+                ) : aiReport.reliability && (
+                  <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                    <span style={{ color: '#166534', display: 'block' }}>Độ tin cậy kiểm thử tổng hợp</span>
+                    <strong style={{ color: '#15803d', fontSize: '15px' }}>
+                      {aiReport.reliability.totalPassed} / {aiReport.reliability.totalCases} kịch bản đạt ({aiReport.reliability.overallPassRate}%)
+                    </strong>
+                    <small style={{ display: 'block', color: '#166534' }}>
+                      Văn bản: {aiReport.reliability.byModule.textSearch.passedCount}/{aiReport.reliability.byModule.textSearch.totalCount} ·
+                      Ảnh: {aiReport.reliability.byModule.imageSearch.passedCount}/{aiReport.reliability.byModule.imageSearch.totalCount} ·
+                      Gợi ý: {aiReport.reliability.byModule.recommendation.passedCount}/{aiReport.reliability.byModule.recommendation.totalCount}
+                    </small>
+                  </div>
+                )}
+              </div>
+
+              {aiHistory.length > 0 && (
+                <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', fontSize: '11px', color: '#64748b' }}>
+                  <strong>Lịch sử báo cáo đã lưu:</strong>
+                  {aiHistory.map((h) => (
+                    <span key={h.runId} style={{ padding: '2px 8px', borderRadius: '999px', background: h.runId === aiReport.runId ? '#e0f2fe' : '#f1f5f9', color: h.runId === aiReport.runId ? '#0369a1' : '#475569', fontWeight: 600 }}>
+                      #{h.runId} · {h.overallScore}%{h.repeatCount && h.repeatCount > 1 ? ` · lặp ${h.repeatCount} lần` : ''} ({new Date(h.executedAt).toLocaleDateString('vi-VN')})
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           {aiReport.methodology && (
             <section className="admin-panel-card" style={{ background: '#f0f9ff', border: '1px solid #bae6fd', marginBottom: '16px', fontSize: '12px', color: '#0c4a6e' }}>
               <strong style={{ display: 'block', marginBottom: '6px' }}>🔬 Quy trình đo lường thực nghiệm trực tiếp (Không sử dụng dữ liệu giả / fallback đáp án):</strong>
@@ -703,6 +758,141 @@ export function AdminReportsPage({ roles, token }: Props) {
             <div><span>Recs Hit Rate@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
             <div><span>Recs NDCG@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
           </section>
+
+          {aiReport.repeatedBenchmark && (
+            <section className="admin-panel-card" style={{ marginBottom: '18px' }}>
+              <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <span className="eyebrow">Kiểm thử Độ ổn định &amp; Tin cậy Mô hình (Repeated Reliability Benchmark)</span>
+                  <h3>
+                    Chạy lặp {aiReport.repeatedBenchmark.repeatCount} lần / kịch bản — {aiReport.repeatedBenchmark.totalPassedExecutions}/{aiReport.repeatedBenchmark.totalExecutions} lượt trả kết quả đúng ({aiReport.repeatedBenchmark.overallPassRate}%)
+                  </h3>
+                </div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {(['all', 'text', 'image', 'recommendation'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setRepeatedFilterType(t)}
+                      style={{
+                        padding: '5px 11px',
+                        borderRadius: '6px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        background: repeatedFilterType === t ? '#0f172a' : '#fff',
+                        color: repeatedFilterType === t ? '#fff' : '#475569',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {t === 'all' ? `Tất cả (${aiReport.repeatedBenchmark!.cases.length})`
+                        : t === 'text' ? `🔍 Văn bản (${aiReport.repeatedBenchmark!.byModule.textSearch.scenarios})`
+                        : t === 'image' ? `🖼️ Hình ảnh (${aiReport.repeatedBenchmark!.byModule.imageSearch.scenarios})`
+                        : `✨ Khuyến nghị (${aiReport.repeatedBenchmark!.byModule.recommendation.scenarios})`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginTop: '12px', marginBottom: '14px' }}>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bae6fd', fontSize: '12px' }}>
+                  <strong style={{ color: '#0369a1', display: 'block' }}>🔍 Tìm kiếm Văn bản ({aiReport.repeatedBenchmark.byModule.textSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <div style={{ marginTop: '4px', color: '#0f172a' }}>
+                    Đạt: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.textSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.textSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.consistencyRate}%</strong>
+                  </div>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '12px' }}>
+                  <strong style={{ color: '#92400e', display: 'block' }}>🖼️ Tìm kiếm Hình ảnh ({aiReport.repeatedBenchmark.byModule.imageSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <div style={{ marginTop: '4px', color: '#0f172a' }}>
+                    Đạt: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.imageSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.imageSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.consistencyRate}%</strong>
+                  </div>
+                </div>
+                <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#faf5ff', border: '1px solid #e9d5ff', fontSize: '12px' }}>
+                  <strong style={{ color: '#7e22ce', display: 'block' }}>✨ Hệ thống Khuyến nghị ({aiReport.repeatedBenchmark.byModule.recommendation.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <div style={{ marginTop: '4px', color: '#0f172a' }}>
+                    Đạt: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.passedExecutions}/{aiReport.repeatedBenchmark.byModule.recommendation.executions}</strong> ({aiReport.repeatedBenchmark.byModule.recommendation.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.consistencyRate}%</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+                  <thead>
+                    <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
+                      <th style={{ padding: '9px 10px' }}>Mã</th>
+                      <th style={{ padding: '9px 10px' }}>Phân hệ</th>
+                      <th style={{ padding: '9px 10px' }}>Kịch bản chạy lặp</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'center' }}>Số lần đúng / N</th>
+                      <th style={{ padding: '9px 10px' }}>Chi tiết {aiReport.repeatedBenchmark.repeatCount} lần chạy</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>Nhất quán</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>P@K / R@K TB</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>Độ trễ TB</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredRepeatedCases.map((rc) => {
+                      const badgeColor =
+                        rc.type === 'text' ? { bg: '#e0f2fe', text: '#0369a1', label: 'Văn bản' } :
+                        rc.type === 'image' ? { bg: '#fef3c7', text: '#92400e', label: 'Hình ảnh' } :
+                        { bg: '#f3e8ff', text: '#7e22ce', label: 'Khuyến nghị' }
+                      return (
+                        <tr key={rc.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '9px 10px', fontWeight: 700 }}><code>{rc.id}</code></td>
+                          <td style={{ padding: '9px 10px' }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: badgeColor.bg, color: badgeColor.text, whiteSpace: 'nowrap' }}>
+                              {badgeColor.label}
+                            </span>
+                          </td>
+                          <td style={{ padding: '9px 10px', maxWidth: '280px' }}>
+                            <strong style={{ display: 'block', color: '#0f172a' }}>{rc.name}</strong>
+                            <small style={{ color: '#64748b' }}>
+                              Trả về tiêu biểu: {rc.sampleRetrievedIds.map((id) => `#${id}`).join(', ') || 'Không có'}
+                            </small>
+                          </td>
+                          <td style={{ padding: '9px 10px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                            <strong style={{ color: rc.passRate >= 90 ? '#15803d' : '#b45309', fontSize: '14px' }}>
+                              {rc.passedRuns} / {rc.repeatCount}
+                            </strong>
+                            <small style={{ display: 'block', fontSize: '11px', color: '#64748b', fontWeight: 700 }}>
+                              ({rc.passRate}%)
+                            </small>
+                          </td>
+                          <td style={{ padding: '9px 10px' }}>
+                            <div style={{ display: 'flex', gap: '3px', flexWrap: 'wrap', maxWidth: '180px' }} title="Mỗi ô vuông đại diện 1 lần chạy độc lập (Xanh = Đúng, Đỏ = Sai)">
+                              {rc.runOutcomes.map((ok, i) => (
+                                <span
+                                  key={i}
+                                  style={{
+                                    width: '10px',
+                                    height: '10px',
+                                    borderRadius: '3px',
+                                    display: 'inline-block',
+                                    background: ok ? '#22c55e' : '#ef4444',
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </td>
+                          <td style={{ padding: '9px 10px', textAlign: 'right', fontWeight: 700, color: '#0369a1' }}>
+                            {rc.consistencyRate}%
+                          </td>
+                          <td style={{ padding: '9px 10px', textAlign: 'right', whiteSpace: 'nowrap', fontSize: '12px' }}>
+                            <strong>{rc.avgPrecision}%</strong> / {rc.avgRecall}%
+                            <small style={{ display: 'block', color: '#64748b', fontSize: '10px' }}>
+                              {rc.avgNdcg !== undefined ? `NDCG: ${rc.avgNdcg}` : `MRR: ${rc.avgMrr}`}
+                            </small>
+                          </td>
+                          <td style={{ padding: '9px 10px', textAlign: 'right', color: '#64748b', whiteSpace: 'nowrap' }}>
+                            {rc.avgLatencyMs} ms
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className="admin-panel-card">
             <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>

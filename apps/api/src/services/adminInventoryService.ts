@@ -1,11 +1,18 @@
 import { getPool, sql } from '../config/database.js'
-import { allocateSerialsInTransaction, createSerialsForStockIn, writeOffSerialsInTransaction } from './productSerialService.js'
+import {
+  allocateSerialsInTransaction,
+  getInventorySkuSerials,
+  insertManualSerialsInTransaction,
+  writeOffSerialsInTransaction,
+  type ManualSerialInput,
+} from './productSerialService.js'
 
 type StockInInput = {
   warehouseId: number
   skuId: number
-  quantity: number
-  unitCost: number
+  supplierId?: number | null
+  purchaseRequestId?: number | null
+  items: ManualSerialInput[]
   costWarningAccepted: boolean
   note: string | null
   userId: number
@@ -37,6 +44,24 @@ export async function getWarehouses() {
   }))
 }
 
+export async function getActiveSuppliers() {
+  const pool = await getPool()
+  const result = await pool.request().query(`
+    SELECT SupplierId AS supplierId, SupplierName AS supplierName, Phone AS phone, Email AS email, Address AS address, Status AS status
+    FROM dbo.Supplier
+    WHERE Status = 'Active'
+    ORDER BY SupplierName
+  `)
+  return result.recordset.map((row) => ({
+    supplierId: Number(row.supplierId),
+    supplierName: String(row.supplierName),
+    phone: row.phone ? String(row.phone) : null,
+    email: row.email ? String(row.email) : null,
+    address: row.address ? String(row.address) : null,
+    status: String(row.status),
+  }))
+}
+
 export async function getInventoryItems() {
   const pool = await getPool()
   const result = await pool.request().query(`
@@ -45,6 +70,7 @@ export async function getInventoryItems() {
       i.WarehouseId AS warehouseId,
       w.WarehouseName AS warehouseName,
       i.SkuId AS skuId,
+      p.ProductId AS productId,
       ps.SkuCode AS skuCode,
       p.ProductName AS productName,
       c.CategoryName AS categoryName,
@@ -54,13 +80,22 @@ export async function getInventoryItems() {
       i.QuantityOnHand - i.QuantityReserved AS availableQuantity,
       i.ReorderLevel AS reorderLevel,
       i.AverageUnitCost AS averageUnitCost,
-      i.UpdatedAt AS updatedAt
+      i.UpdatedAt AS updatedAt,
+      ISNULL(serialStats.inStockCount, 0) AS serialInStockCount,
+      ISNULL(serialStats.totalCount, 0) AS totalSerialCount
     FROM dbo.Inventory i
     INNER JOIN dbo.Warehouse w ON w.WarehouseId = i.WarehouseId
     INNER JOIN dbo.ProductSku ps ON ps.SkuId = i.SkuId
     INNER JOIN dbo.Product p ON p.ProductId = ps.ProductId
     INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
     INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
+    OUTER APPLY (
+      SELECT
+        SUM(CASE WHEN s.Status = 'InStock' THEN 1 ELSE 0 END) AS inStockCount,
+        COUNT(*) AS totalCount
+      FROM dbo.ProductSerial s
+      WHERE s.WarehouseId = i.WarehouseId AND s.SkuId = i.SkuId
+    ) serialStats
     ORDER BY availableQuantity ASC, p.ProductName
   `)
   return result.recordset.map((item) => ({
@@ -68,23 +103,52 @@ export async function getInventoryItems() {
     inventoryId: Number(item.inventoryId),
     warehouseId: Number(item.warehouseId),
     skuId: Number(item.skuId),
+    productId: Number(item.productId),
+    serialInStockCount: Number(item.serialInStockCount ?? 0),
+    totalSerialCount: Number(item.totalSerialCount ?? 0),
   }))
+}
+
+export async function getInventorySerialsBySku(warehouseId: number, skuId: number, status?: string) {
+  return getInventorySkuSerials(warehouseId, skuId, status)
 }
 
 export async function getStockableSkus() {
   const pool = await getPool()
   const result = await pool.request().query(`
-    SELECT ps.SkuId AS skuId, ps.SkuCode AS skuCode, p.ProductName AS productName,
-      ps.Price AS sellingPrice
+    SELECT
+      ps.SkuId AS skuId,
+      ps.SkuCode AS skuCode,
+      p.ProductId AS productId,
+      p.ProductName AS productName,
+      ps.Price AS sellingPrice,
+      CAST(modelYearAttr.ValueNumber AS INT) AS defaultModelYear,
+      lastCost.CostPrice AS lastUnitCost
     FROM dbo.ProductSku ps
     INNER JOIN dbo.Product p ON p.ProductId = ps.ProductId
+    OUTER APPLY (
+      SELECT TOP (1) pav.ValueNumber
+      FROM dbo.ProductAttributeValue pav
+      INNER JOIN dbo.CategoryAttribute ca ON ca.AttributeId = pav.AttributeId
+      WHERE pav.ProductId = p.ProductId AND ca.AttributeName = N'Năm ra mắt'
+    ) modelYearAttr
+    OUTER APPLY (
+      SELECT TOP (1) s.CostPrice
+      FROM dbo.ProductSerial s
+      WHERE s.SkuId = ps.SkuId
+      ORDER BY s.SerialId DESC
+    ) lastCost
     WHERE ps.Status = 'Active' AND p.Status = 'Active'
     ORDER BY p.ProductName, ps.SkuCode
   `)
   return result.recordset.map((item) => ({
-    ...item,
     skuId: Number(item.skuId),
+    skuCode: String(item.skuCode),
+    productId: Number(item.productId),
+    productName: String(item.productName),
     sellingPrice: Number(item.sellingPrice),
+    defaultModelYear: item.defaultModelYear !== null && item.defaultModelYear !== undefined ? Number(item.defaultModelYear) : null,
+    lastUnitCost: item.lastUnitCost !== null && item.lastUnitCost !== undefined ? Number(item.lastUnitCost) : null,
   }))
 }
 
@@ -481,6 +545,10 @@ export function confirmOrderExportWithShipper(orderId: number, userId: number) {
 }
 
 export async function createStockIn(input: StockInInput) {
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error('Vui lòng nhập đầy đủ danh sách mã Serial (S/N) thực tế cho từng sản phẩm nhập kho.')
+  }
+
   const pool = await getPool()
   const transaction = new sql.Transaction(pool)
 
@@ -492,7 +560,7 @@ export async function createStockIn(input: StockInInput) {
     const skuResult = await tx()
       .input('skuId', sql.BigInt, input.skuId)
       .query(`
-        SELECT TOP (1) ps.Price AS SellingPrice
+        SELECT TOP (1) ps.ProductId AS ProductId, ps.Price AS SellingPrice
         FROM dbo.ProductSku ps WITH (UPDLOCK, HOLDLOCK)
         INNER JOIN dbo.Product p ON p.ProductId = ps.ProductId
         WHERE ps.SkuId = @skuId
@@ -500,37 +568,57 @@ export async function createStockIn(input: StockInInput) {
           AND p.Status = 'Active'
       `)
     const sellingPrice = Number(skuResult.recordset[0]?.SellingPrice)
-    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0) {
+    const productId = Number(skuResult.recordset[0]?.ProductId)
+    if (!Number.isFinite(sellingPrice) || sellingPrice <= 0 || !productId) {
       throw new Error('SKU không tồn tại hoặc chưa có giá bán hợp lệ.')
     }
 
-    const unusualCost = input.unitCost <= sellingPrice * 0.8 || input.unitCost > sellingPrice
-    if (unusualCost && !input.costWarningAccepted) {
-      throw new Error('Giá nhập bất thường so với giá bán. Vui lòng kiểm tra và xác nhận trước khi tiếp tục.')
+    const quantity = input.items.length
+    const totalBatchCost = input.items.reduce((sum, item) => sum + Number(item.costPrice), 0)
+    if (!Number.isFinite(totalBatchCost) || totalBatchCost <= 0) {
+      throw new Error('Tổng giá nhập phải lớn hơn 0.')
     }
-    const warningAudit = unusualCost
-      ? `[Đã xác nhận giá bất thường: giá nhập ${input.unitCost}, giá bán ${sellingPrice}, tỷ lệ ${((input.unitCost / sellingPrice) * 100).toFixed(2)}%]`
+    const batchAverageCost = Number((totalBatchCost / quantity).toFixed(2))
+
+    const unusualItems = input.items.filter(
+      (item) => Number(item.costPrice) <= sellingPrice * 0.8 || Number(item.costPrice) > sellingPrice,
+    )
+    if (unusualItems.length > 0 && !input.costWarningAccepted) {
+      throw new Error('Có sản phẩm có giá nhập bất thường so với giá bán. Vui lòng kiểm tra và xác nhận trước khi tiếp tục.')
+    }
+    const warningAudit = unusualItems.length > 0
+      ? `[Đã xác nhận ${unusualItems.length} máy có giá nhập bất thường; giá nhập TB ${batchAverageCost}, giá bán ${sellingPrice}]`
       : ''
     const recordedNote = [input.note, warningAudit].filter(Boolean).join('\n').slice(0, 500) || null
 
     const receipt = await tx()
       .input('receiptCode', sql.VarChar(50), receiptCode)
       .input('warehouseId', sql.BigInt, input.warehouseId)
+      .input('supplierId', sql.BigInt, input.supplierId && input.supplierId > 0 ? input.supplierId : null)
       .input('userId', sql.BigInt, input.userId)
       .input('note', sql.NVarChar(500), recordedNote)
       .query(`
         INSERT INTO dbo.StockInReceipt (ReceiptCode, WarehouseId, SupplierId, CreatedByUserId, ReceiptDate, Status, Note)
         OUTPUT INSERTED.StockInReceiptId
-        VALUES (@receiptCode, @warehouseId, NULL, @userId, SYSDATETIME(), 'Confirmed', @note)
+        VALUES (@receiptCode, @warehouseId, @supplierId, @userId, SYSDATETIME(), 'Confirmed', @note)
       `)
 
-    const receiptId = receipt.recordset[0].StockInReceiptId as number
+    const receiptId = Number(receipt.recordset[0].StockInReceiptId)
+
+    // Ghi nhận từng mã S/N vật lý + giá nhập riêng + năm SX trong CÙNG transaction
+    const createdSerials = await insertManualSerialsInTransaction(tx, {
+      productId,
+      skuId: input.skuId,
+      warehouseId: input.warehouseId,
+      stockInReceiptId: receiptId,
+      items: input.items,
+    })
 
     await tx()
       .input('receiptId', sql.BigInt, receiptId)
       .input('skuId', sql.BigInt, input.skuId)
-      .input('quantity', sql.Int, input.quantity)
-      .input('unitCost', sql.Decimal(18, 2), input.unitCost)
+      .input('quantity', sql.Int, quantity)
+      .input('unitCost', sql.Decimal(18, 2), batchAverageCost)
       .query(`
         INSERT INTO dbo.StockInReceiptDetail (StockInReceiptId, SkuId, Quantity, UnitCost)
         VALUES (@receiptId, @skuId, @quantity, @unitCost)
@@ -546,22 +634,22 @@ export async function createStockIn(input: StockInInput) {
       `)
 
     const current = currentInventory.recordset[0]
-    let averageUnitCost = input.unitCost
+    let averageUnitCost = batchAverageCost
 
     if (current) {
       const oldQuantity = Number(current.QuantityOnHand)
       const oldAverage = Number(current.AverageUnitCost)
-      averageUnitCost = ((oldQuantity * oldAverage) + (input.quantity * input.unitCost)) / (oldQuantity + input.quantity)
+      averageUnitCost = ((oldQuantity * oldAverage) + totalBatchCost) / (oldQuantity + quantity)
       await tx()
         .input('inventoryId', sql.BigInt, current.InventoryId)
-        .input('quantity', sql.Int, input.quantity)
+        .input('quantity', sql.Int, quantity)
         .input('averageUnitCost', sql.Decimal(18, 2), averageUnitCost)
         .query(`UPDATE dbo.Inventory SET QuantityOnHand = QuantityOnHand + @quantity, AverageUnitCost = @averageUnitCost, UpdatedAt = SYSDATETIME() WHERE InventoryId = @inventoryId`)
     } else {
       await tx()
         .input('warehouseId', sql.BigInt, input.warehouseId)
         .input('skuId', sql.BigInt, input.skuId)
-        .input('quantity', sql.Int, input.quantity)
+        .input('quantity', sql.Int, quantity)
         .input('averageUnitCost', sql.Decimal(18, 2), averageUnitCost)
         .query(`INSERT INTO dbo.Inventory (WarehouseId, SkuId, QuantityOnHand, QuantityReserved, ReorderLevel, AverageUnitCost, UpdatedAt) VALUES (@warehouseId, @skuId, @quantity, 0, 3, @averageUnitCost, SYSDATETIME())`)
     }
@@ -569,8 +657,8 @@ export async function createStockIn(input: StockInInput) {
     await tx()
       .input('warehouseId', sql.BigInt, input.warehouseId)
       .input('skuId', sql.BigInt, input.skuId)
-      .input('quantity', sql.Int, input.quantity)
-      .input('unitCost', sql.Decimal(18, 2), input.unitCost)
+      .input('quantity', sql.Int, quantity)
+      .input('unitCost', sql.Decimal(18, 2), batchAverageCost)
       .input('receiptId', sql.BigInt, receiptId)
       .input('note', sql.NVarChar(500), recordedNote)
       .input('userId', sql.BigInt, input.userId)
@@ -582,23 +670,29 @@ export async function createStockIn(input: StockInInput) {
         VALUES (@warehouseId, @skuId, 'IN', @quantity, 'StockIn', @receiptId, @unitCost, @note, @userId, SYSDATETIME())
       `)
 
-    await transaction.commit()
-
-    // Tự động sinh mã Serial cho từng sản phẩm vật lý vừa nhập kho
-    try {
-      await createSerialsForStockIn(
-        input.warehouseId,
-        input.skuId,
-        input.quantity,
-        input.unitCost,
-        receiptId,
-      )
-    } catch (serialError) {
-      // Không rollback inventory nếu serial fail — log lại để xử lý sau
-      console.error('[Serial] Không thể tạo mã serial sau nhập kho:', serialError)
+    if (input.purchaseRequestId && input.purchaseRequestId > 0) {
+      await tx()
+        .input('requestId', sql.BigInt, input.purchaseRequestId)
+        .input('receiptId', sql.BigInt, receiptId)
+        .query(`
+          UPDATE dbo.PurchaseRequest
+          SET Status = 'Completed',
+              StockInReceiptId = @receiptId,
+              UpdatedAt = SYSDATETIME()
+          WHERE PurchaseRequestId = @requestId
+            AND Status IN ('Pending', 'Approved')
+        `)
     }
 
-    return { stockInReceiptId: receiptId, receiptCode }
+    await transaction.commit()
+
+    return {
+      stockInReceiptId: receiptId,
+      receiptCode,
+      quantity,
+      averageUnitCost: batchAverageCost,
+      serialNumbers: createdSerials,
+    }
   } catch (error) {
     await transaction.rollback().catch(() => undefined)
     throw error

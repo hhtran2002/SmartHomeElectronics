@@ -7,6 +7,7 @@ export async function listSerials(request: Request, response: Response, next: Ne
       search: request.query.search ? String(request.query.search) : undefined,
       status: request.query.status ? String(request.query.status) : undefined,
       skuId: request.query.skuId ? Number(request.query.skuId) : undefined,
+      warehouseId: request.query.warehouseId ? Number(request.query.warehouseId) : undefined,
       page: request.query.page ? Number(request.query.page) : 1,
       pageSize: request.query.pageSize ? Number(request.query.pageSize) : 20,
     }

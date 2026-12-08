@@ -5,7 +5,9 @@ import {
   createStockInReceipt,
   createStockOutReceipt,
   listInventoryItems,
+  listInventorySkuSerials,
   listStockableSkus,
+  listSuppliers,
   listReadyOrdersForExport,
   listStockMovements,
   listWarehouses,
@@ -16,7 +18,9 @@ export const adminInventoryRouter = Router()
 adminInventoryRouter.use(requireAuth, requireRoles(['WarehouseStaff', 'SystemAdmin']))
 
 adminInventoryRouter.get('/warehouses', listWarehouses)
+adminInventoryRouter.get('/suppliers', listSuppliers)
 adminInventoryRouter.get('/', listInventoryItems)
+adminInventoryRouter.get('/serials', listInventorySkuSerials)
 adminInventoryRouter.get('/skus', listStockableSkus)
 adminInventoryRouter.get('/movements', listStockMovements)
 adminInventoryRouter.get('/ready-orders', listReadyOrdersForExport)

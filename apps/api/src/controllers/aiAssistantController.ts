@@ -167,9 +167,9 @@ export async function searchProductsHybrid(request: Request, response: Response,
       response.status(400).json({ message: 'Vui lòng cung cấp query.' })
       return
     }
-    const limit = Math.min(20, Math.max(1, Number(request.body?.limit ?? 8)))
+    const limit = Math.min(24, Math.max(1, Number(request.body?.limit ?? 12)))
     const { hybridProductSearch } = await import('../services/aiQueryService.js')
-    const result = await hybridProductSearch(query, limit)
+    const result = await hybridProductSearch(query, limit, { includeRecommendations: true, recommendationLimit: 6 })
     response.json({ data: result })
   } catch (error) {
     next(error)

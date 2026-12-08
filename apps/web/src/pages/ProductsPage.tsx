@@ -369,7 +369,7 @@ export function ProductsPage({
               </button>
             </div>
             {hybridResult.products.length === 0 ? (
-              <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>Không tìm thấy sản phẩm khớp với mô tả trên.</p>
+              <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: '13px' }}>Không tìm thấy sản phẩm khớp chính xác toàn bộ tiêu chí trên. Xem các gợi ý tương đồng bên dưới:</p>
             ) : (
               <div className="catalog-hybrid-grid">
                 {hybridResult.products.map((item) => (
@@ -408,6 +408,54 @@ export function ProductsPage({
                     </strong>
                   </article>
                 ))}
+              </div>
+            )}
+
+            {hybridResult.recommendedProducts && hybridResult.recommendedProducts.length > 0 && (
+              <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed #cbd5e1' }}>
+                <strong style={{ display: 'block', color: '#7c3aed', fontSize: '14px', marginBottom: '10px' }}>
+                  ✨ Gợi ý sản phẩm tương đồng &amp; thay thế phù hợp ({hybridResult.recommendedProducts.length} mẫu)
+                </strong>
+                <div className="catalog-hybrid-grid">
+                  {hybridResult.recommendedProducts.map((rec) => (
+                    <article
+                      key={`rec-${rec.id}`}
+                      onClick={() => onViewDetail(rec.slug)}
+                      style={{ cursor: 'pointer', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '12px', padding: '12px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                          <span style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 7px',
+                            borderRadius: '999px',
+                            background: '#f3e8ff',
+                            color: '#7e22ce',
+                          }}>
+                            ✨ Khuyến nghị tương đồng
+                          </span>
+                          {rec.similarityScore !== undefined && (
+                            <small style={{ fontSize: '10px', color: '#7e22ce', fontWeight: 700 }}>
+                              {(rec.similarityScore * 100).toFixed(0)}%
+                            </small>
+                          )}
+                        </div>
+                        <div style={{ height: '100px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff', borderRadius: '8px', overflow: 'hidden' }}>
+                          {rec.imageUrl ? <img src={rec.imageUrl} alt={rec.name} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : <span>⌂</span>}
+                        </div>
+                        <small style={{ display: 'block', marginTop: '6px', color: '#64748b', fontSize: '11px' }}>{rec.brandName} · {rec.categoryName}</small>
+                        <h4 style={{ margin: '3px 0', fontSize: '13px', color: '#0f172a', lineHeight: 1.35 }}>{rec.name}</h4>
+                        <small style={{ display: 'block', color: '#6b21a8', fontSize: '11px' }}>
+                          {rec.recommendationReason}
+                        </small>
+                      </div>
+                      <strong style={{ marginTop: '8px', color: '#16715b', fontSize: '14px' }}>
+                        {formatPrice(rec.finalPrice ?? rec.price ?? rec.basePrice)}
+                      </strong>
+                    </article>
+                  ))}
+                </div>
               </div>
             )}
           </section>
