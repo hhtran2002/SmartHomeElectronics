@@ -346,5 +346,27 @@ export async function answerCatalogQuestion(query: string, history: Array<{ role
   const parsed = JSON.parse(result.text || '{}') as { decision?: string; answer?: string; productIds?: unknown }
   const decision = ['recommend', 'need_clarification', 'no_match', 'out_of_scope'].includes(String(parsed.decision)) ? String(parsed.decision) : 'no_match'
   const responseProductIds = Array.isArray(parsed.productIds) ? parsed.productIds.map(Number).filter((id) => allowedIds.has(id)).slice(0, 6) : []
-  return { decision, answer: String(parsed.answer ?? 'Chưa tìm thấy sản phẩm phù hợp trong cửa hàng.').slice(0, 1_500), productIds: responseProductIds, products: products.filter((product) => responseProductIds.includes(product.productId)) }
+  let answer = String(parsed.answer ?? 'Chưa tìm thấy sản phẩm phù hợp trong cửa hàng.').slice(0, 1_500)
+  let recommendedProducts: Array<{ productId: number; slug: string }> = []
+  if (responseProductIds.length === 0 && (decision === 'no_match' || decision === 'recommend')) {
+    // Không có mẫu khớp trực tiếp: lấy các sản phẩm gần nhất từ Qdrant (ưu tiên cùng danh mục với kết quả gần nhất, còn hàng) để khuyến nghị.
+    const byId = new Map(products.map((product) => [product.productId, product]))
+    const ranked = candidates.map((item) => byId.get(item.productId)).filter((p): p is CatalogContextProduct => Boolean(p))
+    const topCategory = ranked[0]?.category
+    const similar = [
+      ...ranked.filter((p) => p.category === topCategory && p.availableQuantity > 0),
+      ...ranked.filter((p) => p.category === topCategory && p.availableQuantity <= 0),
+    ].slice(0, 4)
+    recommendedProducts = similar.map((p) => ({ productId: p.productId, slug: p.slug }))
+    if (recommendedProducts.length > 0) {
+      answer = `${answer}\n\nTuy chưa có mẫu khớp hoàn toàn, cửa hàng có một vài sản phẩm tương đồng bạn có thể tham khảo.`.slice(0, 1_800)
+    }
+  }
+  return {
+    decision,
+    answer,
+    productIds: responseProductIds,
+    products: products.filter((product) => responseProductIds.includes(product.productId)),
+    recommendedProducts,
+  }
 }

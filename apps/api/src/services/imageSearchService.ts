@@ -857,11 +857,41 @@ export async function searchCatalogByImage(input: {
     observed: inspection.observed,
     observationUncertaintyReasons: inspection.uncertaintyReasons,
   })
-  const selectedProducts = products.filter((product) => analysis.productIds.includes(product.productId))
+  let selectedProducts = products.filter((product) => analysis.productIds.includes(product.productId))
+
+  // similar_matches mà chỉ có 1-2 kết quả: bổ sung thêm mẫu cùng danh mục để khách có vài lựa chọn (tối đa 4).
+  if (analysis.decision === 'similar_matches' && selectedProducts.length > 0 && selectedProducts.length < 4) {
+    const category = selectedProducts[0].category
+    const picked = new Set(selectedProducts.map((p) => p.productId))
+    const extras = products
+      .filter((p) => p.visualScore > 0 && p.category === category && !picked.has(p.productId))
+      .sort((a, b) => Number(b.availableQuantity > 0) - Number(a.availableQuantity > 0) || b.visualScore - a.visualScore)
+    selectedProducts = [...selectedProducts, ...extras].slice(0, 4)
+  }
+
+  // Không có mẫu khớp (no_match): khuyến nghị các sản phẩm gần nhất theo ảnh, cùng danh mục với kết quả giống nhất.
+  let recommendedProducts: ImageSearchProduct[] = []
+  let answer = analysis.answer
+  if (selectedProducts.length === 0 && analysis.decision !== 'need_clarification') {
+    const visual = products.filter((product) => product.visualScore > 0)
+    const topCategory = visual[0]?.category
+    recommendedProducts = [
+      ...visual.filter((p) => p.category === topCategory && p.availableQuantity > 0),
+      ...visual.filter((p) => p.category === topCategory && p.availableQuantity <= 0),
+    ].slice(0, 4)
+    if (recommendedProducts.length > 0) {
+      answer = `${answer} Cửa hàng chưa có đúng mẫu này, nhưng có một vài sản phẩm tương đồng bạn có thể tham khảo.`.slice(0, 1_200)
+    }
+  }
 
   return {
     ...analysis,
+    answer,
     products: selectedProducts.map((product) => ({
+      productId: product.productId,
+      slug: product.slug,
+    })),
+    recommendedProducts: recommendedProducts.map((product) => ({
       productId: product.productId,
       slug: product.slug,
     })),

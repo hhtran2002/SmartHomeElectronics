@@ -790,14 +790,21 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
     const seenIds = new Set<number>(products.map((p) => p.id))
 
     // 5a. Dựa trên Top sản phẩm khớp để gọi Content-based Similar Products trên Qdrant
-    const seedIds = products.slice(0, 2).map((p) => p.id)
+    const seedProducts = products.slice(0, 2)
+    const allowedCategories = new Set(
+      (extracted.category ? [extracted.category] : seedProducts.map((p) => p.categoryName)).map((c) => normalizeVn(c)),
+    )
+    const sameCategory = (name: string) => allowedCategories.size === 0
+      || [...allowedCategories].some((c) => normalizeVn(name).includes(c) || c.includes(normalizeVn(name)))
+    const seedIds = seedProducts.map((p) => p.id)
     for (const seedId of seedIds) {
       if (recommendedProducts.length >= recLimit) break
       try {
-        const similars = await getSimilarProducts(seedId, recLimit)
+        const similars = await getSimilarProducts(seedId, recLimit * 2)
         for (const item of similars) {
           if (recommendedProducts.length >= recLimit) break
           if (seenIds.has(item.id)) continue
+          if (!sameCategory(item.categoryName)) continue
           seenIds.add(item.id)
           recommendedProducts.push({
             id: item.id,
@@ -873,6 +880,7 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
           for (const row of extraVecRes.recordset.map(mapRow)) {
             if (recommendedProducts.length >= recLimit) break
             if (seenIds.has(row.id)) continue
+            if (!sameCategory(row.categoryName)) continue
             seenIds.add(row.id)
             const vScore = vectorScoreMap.get(row.id)
             recommendedProducts.push({

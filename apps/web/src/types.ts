@@ -267,6 +267,7 @@ export type AiChatResponse = {
     answer: string
     productIds: number[]
     products: Array<{ slug: string }>
+    recommendedProducts?: Array<{ productId: number; slug: string }>
     quota: AiQuota
   }
 }
@@ -286,6 +287,7 @@ export type AiImageSearchResponse = {
     uncertaintyReasons: string[]
     productIds: number[]
     products: Array<{ productId: number; slug: string }>
+    recommendedProducts?: Array<{ productId: number; slug: string }>
     quota: AiQuota
   }
 }

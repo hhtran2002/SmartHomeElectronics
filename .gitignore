@@ -11,3 +11,9 @@ docs/
 database/
 *.doc
 *.docx
+
+# Ghi chu ca nhan, khong nop
+cauhoi.md
+*.pptx
+*.pdf
+*.zip

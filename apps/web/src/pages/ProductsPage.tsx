@@ -72,6 +72,7 @@ export function ProductsPage({
   const [aiQuery, setAiQuery] = useState('')
   const [aiMessages, setAiMessages] = useState<AiConversationMessage[]>([])
   const [aiProducts, setAiProducts] = useState<Product[]>([])
+  const [aiIsRecommendation, setAiIsRecommendation] = useState(false)
   const [aiContextProductIds, setAiContextProductIds] = useState<number[]>([])
   const [aiLoading, setAiLoading] = useState(false)
   const [aiQuota, setAiQuota] = useState<AiQuota | null>(null)
@@ -209,8 +210,11 @@ export function ProductsPage({
         }])
         setAiContextProductIds(result.data.productIds)
         setAiQuota(result.data.quota)
-        const details = await Promise.all(result.data.products.map((product) => getProduct(product.slug)))
+        const imageFallback = result.data.products.length === 0 && (result.data.recommendedProducts?.length ?? 0) > 0
+        const imageSlugs = (imageFallback ? result.data.recommendedProducts! : result.data.products).map((product) => product.slug)
+        const details = await Promise.all(imageSlugs.map((slug) => getProduct(slug)))
         setAiProducts(details.map((item) => item.data))
+        setAiIsRecommendation(imageFallback)
 
         if (result.data.decision === 'need_clarification') {
           setPendingImageQuestion(result.data.clarifyingQuestion)
@@ -230,8 +234,16 @@ export function ProductsPage({
           setAiContextProductIds(answer.data.productIds)
         }
         setAiQuota(answer.data.quota)
-        const details = await Promise.all(answer.data.products.map((product) => getProduct(product.slug)))
-        if (details.length > 0) setAiProducts(details.map((item) => item.data))
+        const textFallback = answer.data.products.length === 0 && (answer.data.recommendedProducts?.length ?? 0) > 0
+        const textSlugs = (textFallback ? answer.data.recommendedProducts! : answer.data.products).map((product) => product.slug)
+        const details = await Promise.all(textSlugs.map((slug) => getProduct(slug)))
+        if (details.length > 0) {
+          setAiProducts(details.map((item) => item.data))
+          setAiIsRecommendation(textFallback)
+        } else if (answer.data.decision === 'no_match') {
+          setAiProducts([])
+          setAiIsRecommendation(false)
+        }
       }
     } catch (error) {
       setAiStatus(error instanceof Error ? error.message : 'Chưa thể tư vấn bằng AI. Vui lòng thử lại sau.')
@@ -614,7 +626,7 @@ export function ProductsPage({
                 <header className="ai-panel-heading">
                   <div>
                     <span>Đề xuất sản phẩm</span>
-                    <strong>{aiProducts.length ? 'Phù hợp với cuộc trò chuyện' : aiLoading ? 'Đang phân tích yêu cầu' : aiMessages.length ? 'Đang hoàn thiện đề xuất' : 'Sẵn sàng tìm kiếm'}</strong>
+                    <strong>{aiProducts.length ? (aiIsRecommendation ? 'Gợi ý sản phẩm tương đồng' : 'Phù hợp với cuộc trò chuyện') : aiLoading ? 'Đang phân tích yêu cầu' : aiMessages.length ? 'Đang hoàn thiện đề xuất' : 'Sẵn sàng tìm kiếm'}</strong>
                   </div>
                   <small>{aiProducts.length ? `${aiProducts.length} kết quả` : 'Kết quả sẽ cập nhật tại đây'}</small>
                 </header>
@@ -644,6 +656,11 @@ export function ProductsPage({
                   </div>
                 )}
                 <div className="ai-results-scroll">
+                  {aiIsRecommendation && aiProducts.length > 0 && (
+                    <p style={{ margin: '0 0 10px', padding: '8px 12px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '8px', color: '#6b21a8', fontSize: '12px' }}>
+                      ✨ Chưa có đúng mẫu bạn tìm. Đây là các sản phẩm tương đồng gần nhất để bạn tham khảo.
+                    </p>
+                  )}
                   {aiProducts.length > 0 ? (
                     <ProductGrid error="" loading={false} products={aiProducts} onAddToCart={onAddToCart} onViewDetail={(slug) => { setShowAiModal(false); onViewDetail(slug); }} />
                   ) : (
