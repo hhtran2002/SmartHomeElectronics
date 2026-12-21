@@ -367,7 +367,7 @@ export async function createCheckoutOrder(input: CheckoutOrderInput) {
         `)
 
       const inventoryId = inventory.recordset[0]?.InventoryId as number | undefined
-      if (!inventoryId) throw new Error(`SKU ${item.skuId} vừa hết tồn kho khả dụng.`)
+      if (!inventoryId) throw new Error(`Mã SKU ${item.skuId} vừa hết số lượng tồn kho còn khả dụng.`)
 
       await tx()
         .input('inventoryId', sql.BigInt, inventoryId)

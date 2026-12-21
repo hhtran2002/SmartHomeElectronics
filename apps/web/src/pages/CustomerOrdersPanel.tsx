@@ -526,7 +526,7 @@ export function CustomerOrdersPanel({ token }: { token: string }) {
                         )}
                         <p style={{ margin: '4px 0', fontSize: '13px', color: '#475569' }}>
                           <strong>Tài khoản nhận tiền:</strong>{' '}
-                          🏦 Chuyển khoản qua {detail.returnRequest.bankName || 'Ngân hàng'} (STK: <strong>{detail.returnRequest.bankAccountNumber || 'N/A'}</strong> - Chủ TK: <strong>{detail.returnRequest.bankAccountName || 'N/A'}</strong>)
+                          🏦 Chuyển khoản qua {detail.returnRequest.bankName || 'Ngân hàng'} (Số tài khoản: <strong>{detail.returnRequest.bankAccountNumber || 'Chưa cập nhật'}</strong> - Chủ tài khoản: <strong>{detail.returnRequest.bankAccountName || 'Chưa cập nhật'}</strong>)
                         </p>
                         <p style={{ margin: '4px 0', fontSize: '13px', color: '#475569' }}>
                           <strong>Trạng thái hoàn tiền:</strong>{' '}

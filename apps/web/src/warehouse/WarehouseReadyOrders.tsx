@@ -184,7 +184,7 @@ export function WarehouseReadyOrders({ refreshKey, token, onChanged }: Props) {
                     Shipper
                     <select value={form.deliveryStaffId} onChange={(event) => patchForm(order.orderId, { deliveryStaffId: Number(event.target.value) })}>
                       <option value={0}>Chọn nhân viên</option>
-                      {staff.map((item) => <option value={item.userId} key={item.userId}>{item.fullName} · {item.phone || 'chưa có SĐT'}</option>)}
+                      {staff.map((item) => <option value={item.userId} key={item.userId}>{item.fullName} · {item.phone || 'chưa có số điện thoại'}</option>)}
                     </select>
                   </label>
                   <label>

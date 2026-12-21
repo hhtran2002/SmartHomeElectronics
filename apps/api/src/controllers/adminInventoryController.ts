@@ -113,7 +113,7 @@ export async function createStockInReceipt(request: AuthRequest, response: Respo
   const rawItems = Array.isArray(request.body.items) ? request.body.items : []
 
   if (!warehouseId || !skuId || rawItems.length === 0) {
-    response.status(400).json({ message: 'Vui lòng chọn kho, SKU và nhập đầy đủ mã Serial (S/N) cùng giá nhập cho từng sản phẩm.' })
+    response.status(400).json({ message: 'Vui lòng chọn kho, mã SKU và nhập đầy đủ mã SerialNumber cùng giá nhập cho từng sản phẩm.' })
     return
   }
 

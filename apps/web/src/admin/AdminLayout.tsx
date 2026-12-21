@@ -24,7 +24,7 @@ const menuItems: Array<{ key: AdminMenuKey; label: string; href: string }> = [
   { key: 'cod', label: 'Đối soát COD', href: '#/admin/cod-remittances' },
   { key: 'users', label: 'Nhân viên', href: '#/admin/users' },
   { key: 'reports', label: 'Báo cáo', href: '#/admin/reports' },
-  { key: 'serials', label: 'Mã Serial / S/N', href: '#/admin/serials' },
+  { key: 'serials', label: 'Mã SerialNumber', href: '#/admin/serials' },
   { key: 'settings', label: 'Tham số hệ thống', href: '#/admin/settings' },
 ]
 

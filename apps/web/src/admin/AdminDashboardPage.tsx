@@ -16,9 +16,9 @@ function canViewDashboard(roles: string[]) {
 function RevenueChart({ data }: { data: AdminDashboard['salesByDay'] }) {
   if (!data.length) return null
 
-  const W = 520
+  const W = 540
   const H = 160
-  const PAD = { top: 16, right: 16, bottom: 32, left: 60 }
+  const PAD = { top: 16, right: 16, bottom: 32, left: 78 }
   const chartW = W - PAD.left - PAD.right
   const chartH = H - PAD.top - PAD.bottom
 

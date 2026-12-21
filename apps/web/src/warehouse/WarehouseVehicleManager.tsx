@@ -74,7 +74,7 @@ export function WarehouseVehicleManager({ refreshKey, token, onChanged }: Props)
       <form className="admin-product-form admin-panel-card vehicle-form" onSubmit={submit}>
         <span className="eyebrow">Thêm xe</span>
         <h3>Đăng ký phương tiện</h3>
-        <label>Mã xe<input required value={form.vehicleCode} onChange={(event) => setForm({ ...form, vehicleCode: event.target.value })} placeholder="VD: XE-01" /></label>
+        <label>Mã xe<input required value={form.vehicleCode} onChange={(event) => setForm({ ...form, vehicleCode: event.target.value })} placeholder="Ví dụ: XE-01" /></label>
         <label>Biển số<input value={form.licensePlate} onChange={(event) => setForm({ ...form, licensePlate: event.target.value })} placeholder="59-A1 123.45" /></label>
         <label>Loại xe<input required value={form.vehicleType} onChange={(event) => setForm({ ...form, vehicleType: event.target.value })} /></label>
         <label>Ghi chú<textarea value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} /></label>

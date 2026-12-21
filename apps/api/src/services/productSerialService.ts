@@ -209,27 +209,27 @@ export async function insertManualSerialsInTransaction(
   const normalizedItems = params.items.map((item, idx) => {
     const sn = String(item.serialNumber ?? '').trim()
     if (!sn) {
-      throw new Error(`Dòng sản phẩm #${idx + 1} chưa nhập mã Serial (S/N).`)
+      throw new Error(`Dòng sản phẩm #${idx + 1} chưa nhập mã SerialNumber.`)
     }
     if (sn.length > 100) {
-      throw new Error(`Mã Serial "${sn.slice(0, 20)}..." vượt quá 100 ký tự.`)
+      throw new Error(`Mã SerialNumber "${sn.slice(0, 20)}..." vượt quá 100 ký tự.`)
     }
     const key = sn.toUpperCase()
     if (seen.has(key)) {
-      throw new Error(`Mã Serial "${sn}" bị trùng lặp trong cùng phiếu nhập.`)
+      throw new Error(`Mã SerialNumber "${sn}" bị trùng lặp trong cùng phiếu nhập.`)
     }
     seen.add(key)
 
     const costPrice = Number(item.costPrice)
     if (!Number.isFinite(costPrice) || costPrice <= 0) {
-      throw new Error(`Giá nhập của mã Serial "${sn}" phải lớn hơn 0.`)
+      throw new Error(`Giá nhập của mã SerialNumber "${sn}" phải lớn hơn 0.`)
     }
 
     let modelYear: number | null = null
     if (item.modelYear !== null && item.modelYear !== undefined && String(item.modelYear).trim() !== '') {
       const y = Number(item.modelYear)
       if (!Number.isInteger(y) || y < 2010 || y > 2035) {
-        throw new Error(`Đời / năm sản xuất của mã Serial "${sn}" không hợp lệ (2010–2035).`)
+        throw new Error(`Năm sản xuất của mã SerialNumber "${sn}" không hợp lệ (2010–2035).`)
       }
       modelYear = y
     }
@@ -237,13 +237,13 @@ export async function insertManualSerialsInTransaction(
     return { serialNumber: sn, costPrice, modelYear }
   })
 
-  // Kiểm tra trùng mã S/N đã tồn tại trong CSDL
+  // Kiểm tra trùng mã SerialNumber đã tồn tại trong CSDL
   for (const item of normalizedItems) {
     const dup = await tx()
       .input('sn', sql.NVarChar(100), item.serialNumber)
       .query('SELECT TOP (1) SerialId FROM dbo.ProductSerial WITH (UPDLOCK, HOLDLOCK) WHERE SerialNumber = @sn')
     if (dup.recordset.length > 0) {
-      throw new Error(`Mã Serial "${item.serialNumber}" đã tồn tại trong hệ thống kho. Vui lòng kiểm tra lại tem máy vật lý.`)
+      throw new Error(`Mã SerialNumber "${item.serialNumber}" đã tồn tại trong hệ thống kho. Vui lòng kiểm tra lại tem máy vật lý.`)
     }
   }
 

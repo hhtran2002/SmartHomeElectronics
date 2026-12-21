@@ -244,7 +244,7 @@ export function AdminReportsPage({ roles, token }: Props) {
         <section className="report-filter-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span style={{ fontSize: '13px', color: '#64748b' }}>
-              Báo cáo lưu trong CSDL ({aiReport?.runId ? `Run #${aiReport.runId}` : 'Mới nhất'}):{' '}
+              Báo cáo lưu trong cơ sở dữ liệu ({aiReport?.runId ? `Lần chạy #${aiReport.runId}` : 'Mới nhất'}):{' '}
               <strong style={{ color: '#0f172a' }}>{aiReport?.executedAt ? new Date(aiReport.executedAt).toLocaleString('vi-VN') : 'Đang tải hoặc chưa có'}</strong>
             </span>
             <small style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>
@@ -296,7 +296,7 @@ export function AdminReportsPage({ roles, token }: Props) {
             <div><span>Tổng đơn</span><strong>{reports.summary.totalOrders}</strong></div>
             <div className="rp-money"><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
             <div className="rp-money"><span>Giá trị đã thanh toán</span><strong>{formatPrice(reports.summary.paidRevenue)}</strong></div>
-            <div className="rp-money"><span>TB đơn chưa hủy</span><strong>{formatPrice(reports.summary.averageOrderValue)}</strong></div>
+            <div className="rp-money"><span>Giá trị trung bình đơn chưa hủy</span><strong>{formatPrice(reports.summary.averageOrderValue)}</strong></div>
             <div><span>Đơn hủy</span><strong>{reports.summary.cancelledOrders}</strong></div>
           </section>
           <section className="admin-panel-card">
@@ -422,11 +422,11 @@ export function AdminReportsPage({ roles, token }: Props) {
           {reports.inventorySummary && (
             <section className="admin-metrics report-metrics rp-stock">
               <div><span>Tổng mã SKU</span><strong>{reports.inventorySummary.totalSkus}</strong></div>
-              <div><span>Tổng tồn thực tế</span><strong>{reports.inventorySummary.totalQuantityOnHand}</strong></div>
-              <div><span>Đang giữ cho đơn</span><strong>{reports.inventorySummary.totalQuantityReserved}</strong></div>
-              <div><span>Tồn khả dụng</span><strong style={{ color: '#0284c7' }}>{reports.inventorySummary.totalAvailableQuantity}</strong></div>
-              <div><span>Cảnh báo tồn thấp</span><strong style={{ color: '#d97706' }}>{reports.inventorySummary.lowStockCount}</strong></div>
-              <div><span>Hết hàng</span><strong style={{ color: '#dc2626' }}>{reports.inventorySummary.outOfStockCount}</strong></div>
+              <div><span>Tổng số lượng tồn kho thực tế</span><strong>{reports.inventorySummary.totalQuantityOnHand}</strong></div>
+              <div><span>Số lượng đang giữ cho đơn hàng</span><strong>{reports.inventorySummary.totalQuantityReserved}</strong></div>
+              <div><span>Số lượng tồn kho còn khả dụng</span><strong style={{ color: '#0284c7' }}>{reports.inventorySummary.totalAvailableQuantity}</strong></div>
+              <div><span>Sản phẩm tồn kho thấp</span><strong style={{ color: '#d97706' }}>{reports.inventorySummary.lowStockCount}</strong></div>
+              <div><span>Sản phẩm hết hàng</span><strong style={{ color: '#dc2626' }}>{reports.inventorySummary.outOfStockCount}</strong></div>
               <div className="rp-money"><span>Giá trị tồn kho</span><strong style={{ color: '#16715b' }}>{formatPrice(Number(reports.inventorySummary.totalInventoryValue))}</strong></div>
             </section>
           )}
@@ -440,7 +440,7 @@ export function AdminReportsPage({ roles, token }: Props) {
                 {([
                   ['all', 'Tất cả'],
                   ['OutOfStock', 'Hết hàng'],
-                  ['LowStock', 'Tồn thấp'],
+                  ['LowStock', 'Tồn kho thấp'],
                   ['Healthy', 'Ổn định'],
                 ] as const).map(([key, label]) => (
                   <button
@@ -468,13 +468,13 @@ export function AdminReportsPage({ roles, token }: Props) {
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
                     <th style={{ padding: '10px 12px' }}>Sản phẩm / Danh mục</th>
-                    <th style={{ padding: '10px 12px' }}>SKU</th>
-                    <th style={{ padding: '10px 12px' }}>Kho</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Tồn thực</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giữ chỗ</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Khả dụng</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Ngưỡng cảnh báo</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'center' }}>Trạng thái</th>
+                    <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Mã SKU</th>
+                    <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Kho hàng</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right', minWidth: '126px' }}>Số lượng tồn kho thực tế</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right', minWidth: '112px' }}>Số lượng đang giữ chỗ</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right', minWidth: '136px' }}>Số lượng tồn kho còn khả dụng</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right', minWidth: '104px' }}>Ngưỡng cảnh báo</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -484,8 +484,8 @@ export function AdminReportsPage({ roles, token }: Props) {
                       const badge = item.stockStatus === 'OutOfStock'
                         ? { bg: '#fee2e2', color: '#b91c1c', label: 'Hết hàng' }
                         : item.stockStatus === 'LowStock'
-                          ? { bg: '#fef3c7', color: '#92400e', label: 'Tồn thấp' }
-                          : { bg: '#dcfce7', color: '#15803d', label: 'Ổn định' }
+                          ? { bg: '#fef3c7', color: '#92400e', label: 'Tồn kho thấp' }
+                          : { bg: '#dcfce7', color: '#15803d', label: 'Tồn kho ổn định' }
                       return (
                         <tr key={item.inventoryId} style={{ borderBottom: '1px solid #f1f5f9' }}>
                           <td style={{ padding: '10px 12px' }}>
@@ -528,7 +528,7 @@ export function AdminReportsPage({ roles, token }: Props) {
               <div>
                 <span className="eyebrow">Hiệu quả kinh doanh đích danh</span>
                 <h3>Báo cáo Lãi / Lỗ chi tiết theo từng sản phẩm & máy bán ra</h3>
-                <p>Giá vốn được ghi nhận đích danh theo mã Serial/S/N tại thời điểm xuất kho đơn hàng.</p>
+                <p>Giá vốn được ghi nhận đích danh theo mã SerialNumber tại thời điểm xuất kho đơn hàng.</p>
               </div>
             </div>
             <label className="report-search">
@@ -536,16 +536,16 @@ export function AdminReportsPage({ roles, token }: Props) {
               <input
                 value={profitSearch}
                 onChange={(event) => setProfitSearch(event.target.value)}
-                placeholder="Mã Serial (S/N), tên sản phẩm, SKU hoặc mã đơn..."
+                placeholder="Mã SerialNumber, tên sản phẩm, mã SKU hoặc mã đơn hàng..."
               />
             </label>
             <div style={{ overflowX: 'auto', marginTop: '16px' }}>
               <table className="admin-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
-                    <th style={{ padding: '10px 12px' }}>Mã Serial (S/N)</th>
+                    <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Mã SerialNumber</th>
                     <th style={{ padding: '10px 12px' }}>Sản phẩm</th>
-                    <th style={{ padding: '10px 12px' }}>SKU</th>
+                    <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Mã SKU</th>
                     <th style={{ padding: '10px 12px' }}>Đơn hàng</th>
                     <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá vốn</th>
                     <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá bán</th>
@@ -729,8 +729,8 @@ export function AdminReportsPage({ roles, token }: Props) {
             {aiReport.summary.imageSearch.mrr !== undefined && (
               <div><span>Image MRR</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.imageSearch.mrr}</strong></div>
             )}
-            <div><span>Recs Hit Rate@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
-            <div><span>Recs NDCG@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
+            <div><span>Hit Rate@{aiReport.summary.recommendation.k} (Khuyến nghị)</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
+            <div><span>NDCG@{aiReport.summary.recommendation.k} (Khuyến nghị)</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
           </section>
           {aiReport.repeatedBenchmark && (
             <section className="admin-panel-card" style={{ marginBottom: '18px' }}>
@@ -796,8 +796,8 @@ export function AdminReportsPage({ roles, token }: Props) {
                       <th style={{ padding: '9px 10px', textAlign: 'center' }}>Số lần đúng / N</th>
                       <th style={{ padding: '9px 10px' }}>Chi tiết {aiReport.repeatedBenchmark.repeatCount} lần chạy</th>
                       <th style={{ padding: '9px 10px', textAlign: 'right' }}>Nhất quán</th>
-                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>P@K / R@K TB</th>
-                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>Độ trễ TB</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>Precision@K / Recall@K trung bình</th>
+                      <th style={{ padding: '9px 10px', textAlign: 'right' }}>Độ trễ trung bình</th>
                     </tr>
                   </thead>
                   <tbody>

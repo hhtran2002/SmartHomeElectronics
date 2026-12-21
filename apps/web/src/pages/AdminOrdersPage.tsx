@@ -162,7 +162,7 @@ export function AdminOrdersPage({ roles, token }: Props) {
           <span>Tìm kiếm</span>
           <input
             onChange={(event) => setOrderSearch(event.target.value)}
-            placeholder="Mã đơn, tên, SĐT hoặc email..."
+            placeholder="Mã đơn hàng, tên, số điện thoại hoặc email..."
             type="search"
             value={orderSearch}
           />

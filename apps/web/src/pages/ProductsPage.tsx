@@ -309,7 +309,7 @@ export function ProductsPage({
                   void runHybridSearch()
                 }
               }}
-              placeholder="Tìm theo tên hoặc mô tả tự nhiên (VD: Tivi 55 inch 4K dưới 15 triệu)..."
+              placeholder="Tìm theo tên hoặc mô tả tự nhiên (Ví dụ: Tivi 55 inch 4K dưới 15 triệu)..."
             />
           </div>
           <div className="catalog-search-actions">

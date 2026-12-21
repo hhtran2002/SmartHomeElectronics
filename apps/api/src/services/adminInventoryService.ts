@@ -546,7 +546,7 @@ export function confirmOrderExportWithShipper(orderId: number, userId: number) {
 
 export async function createStockIn(input: StockInInput) {
   if (!Array.isArray(input.items) || input.items.length === 0) {
-    throw new Error('Vui lòng nhập đầy đủ danh sách mã Serial (S/N) thực tế cho từng sản phẩm nhập kho.')
+    throw new Error('Vui lòng nhập đầy đủ danh sách mã SerialNumber thực tế cho từng sản phẩm nhập kho.')
   }
 
   const pool = await getPool()
@@ -587,7 +587,7 @@ export async function createStockIn(input: StockInInput) {
       throw new Error('Có sản phẩm có giá nhập bất thường so với giá bán. Vui lòng kiểm tra và xác nhận trước khi tiếp tục.')
     }
     const warningAudit = unusualItems.length > 0
-      ? `[Đã xác nhận ${unusualItems.length} máy có giá nhập bất thường; giá nhập TB ${batchAverageCost}, giá bán ${sellingPrice}]`
+      ? `[Đã xác nhận ${unusualItems.length} máy có giá nhập bất thường; giá nhập trung bình ${batchAverageCost}, giá bán ${sellingPrice}]`
       : ''
     const recordedNote = [input.note, warningAudit].filter(Boolean).join('\n').slice(0, 500) || null
 
@@ -718,7 +718,7 @@ export async function createStockOut(input: StockOutInput) {
 
     const current = inventory.recordset[0]
     if (!current || Number(current.QuantityOnHand) - Number(current.QuantityReserved) < input.quantity) {
-      throw new Error('Không đủ tồn khả dụng để xuất kho.')
+      throw new Error('Không đủ số lượng tồn kho còn khả dụng để xuất kho.')
     }
 
     const receiptCode = makeReceiptCode('OUT')

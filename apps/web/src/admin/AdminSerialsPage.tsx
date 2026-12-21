@@ -72,7 +72,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
       setSerials(res.data)
       setTotal(res.total)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được dữ liệu serial.')
+      setError(err instanceof Error ? err.message : 'Không tải được dữ liệu mã SerialNumber.')
     } finally {
       setLoading(false)
     }
@@ -89,17 +89,17 @@ export function AdminSerialsPage({ roles, token }: Props) {
     void loadSerials(page)
   }, [page])
 
-  if (!token) return <div className="status-card error">Bạn cần đăng nhập trước khi xem danh sách Serial.</div>
-  if (!canView(roles)) return <div className="status-card error">Tài khoản hiện tại chưa có quyền quản lý Serial.</div>
+  if (!token) return <div className="status-card error">Bạn cần đăng nhập trước khi xem danh sách mã SerialNumber.</div>
+  if (!canView(roles)) return <div className="status-card error">Tài khoản hiện tại chưa có quyền quản lý mã SerialNumber.</div>
 
   return (
     <>
       <section className="section-heading">
         <div>
           <span className="eyebrow">Quản lý kho hàng &amp; Thiết bị vật lý</span>
-          <h2>Tra cứu mã Serial / S/N</h2>
+          <h2>Tra cứu mã SerialNumber</h2>
           <p>
-            Theo dõi từng chiếc máy cụ thể theo số sê-ri, giá vốn nhập kho và đơn hàng xuất bán.
+            Theo dõi từng chiếc máy cụ thể theo mã SerialNumber, giá vốn nhập kho và đơn hàng xuất bán.
           </p>
         </div>
       </section>
@@ -142,7 +142,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
         <label style={{ flex: 1, minWidth: '260px' }}>
           Tìm kiếm thiết bị
           <input
-            placeholder="Tìm theo mã S/N, tên sản phẩm, SKU hoặc mã đơn..."
+            placeholder="Tìm theo mã SerialNumber, tên sản phẩm, mã SKU hoặc mã đơn hàng..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -183,17 +183,17 @@ export function AdminSerialsPage({ roles, token }: Props) {
           <table className="admin-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
             <thead>
               <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left' }}>
-                <th style={{ padding: '10px 12px' }}>Mã Serial (S/N)</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Mã SerialNumber</th>
                 <th style={{ padding: '10px 12px' }}>Tên sản phẩm</th>
-                <th style={{ padding: '10px 12px' }}>SKU</th>
-                <th style={{ padding: '10px 12px' }}>Kho lưu trữ</th>
-                <th style={{ padding: '10px 12px' }}>Đời</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá vốn</th>
-                <th style={{ padding: '10px 12px', textAlign: 'center' }}>Trạng thái</th>
-                <th style={{ padding: '10px 12px' }}>Đơn hàng</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá bán</th>
-                <th style={{ padding: '10px 12px' }}>Ngày bán</th>
-                <th style={{ padding: '10px 12px' }}>Ngày nhập</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Mã SKU</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Kho lưu trữ</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Năm sản xuất</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>Giá vốn</th>
+                <th style={{ padding: '10px 12px', textAlign: 'center', whiteSpace: 'nowrap' }}>Trạng thái</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Đơn hàng</th>
+                <th style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>Giá bán</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Ngày bán</th>
+                <th style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>Ngày nhập</th>
               </tr>
             </thead>
             <tbody>

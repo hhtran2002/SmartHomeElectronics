@@ -29,7 +29,7 @@ function buildFallbackSpecs(product: Product) {
     { label: 'Mã SKU', value: product.skuCode ?? 'Chưa cập nhật' },
     { label: 'Bảo hành', value: `${product.warrantyMonths} tháng` },
     { label: 'Lắp đặt', value: product.installRequired ? 'Có hỗ trợ lắp đặt' : 'Không yêu cầu lắp đặt' },
-    { label: 'Tồn khả dụng', value: `${product.availableQuantity} sản phẩm` },
+    { label: 'Số lượng tồn kho còn khả dụng', value: `${product.availableQuantity} sản phẩm` },
   ]
 }
 

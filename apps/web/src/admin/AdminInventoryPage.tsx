@@ -74,7 +74,7 @@ function serialStatusBadge(status: string) {
       return { text: 'Hoàn trả', bg: '#fef3c7', color: '#b45309' }
     case 'Defective':
     case 'WrittenOff':
-      return { text: status === 'WrittenOff' ? 'Xuất hủy/ĐC' : 'Lỗi / Hỏng', bg: '#fee2e2', color: '#b91c1c' }
+      return { text: status === 'WrittenOff' ? 'Xuất hủy / Điều chỉnh' : 'Lỗi / Hỏng', bg: '#fee2e2', color: '#b91c1c' }
     default:
       return { text: status, bg: '#f1f5f9', color: '#475569' }
   }
@@ -244,7 +244,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
       const res = await getAdminInventorySerials(warehouseId, skuId, token, status === 'All' ? undefined : 'InStock')
       setSerialsByKey((prev) => ({ ...prev, [key]: res.data }))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tải được danh sách mã Serial.')
+      setError(err instanceof Error ? err.message : 'Không tải được danh sách mã SerialNumber.')
     } finally {
       setLoadingSerialsKey(null)
     }
@@ -429,7 +429,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
           note: form.note,
         }, token)
         setSuccess(
-          `Đã tạo phiếu nhập ${payload.data.receiptCode} (${payload.data.quantity} máy · S/N: ${payload.data.serialNumbers.slice(0, 3).join(', ')}${payload.data.serialNumbers.length > 3 ? '...' : ''}).`,
+          `Đã tạo phiếu nhập ${payload.data.receiptCode} (${payload.data.quantity} máy · Mã SerialNumber: ${payload.data.serialNumbers.slice(0, 3).join(', ')}${payload.data.serialNumbers.length > 3 ? '...' : ''}).`,
         )
 
         const expandedRow = inventory.find((i) => i.inventoryId === expandedInventoryId)
@@ -479,11 +479,11 @@ export function AdminInventoryPage({ roles, token }: Props) {
 
     if (mode === 'in') {
       if (!selectedStockableSku) {
-        setError('Vui lòng chọn SKU hợp lệ trước khi nhập kho.')
+        setError('Vui lòng chọn mã SKU hợp lệ trước khi nhập kho.')
         return
       }
       if (stockInItems.length === 0) {
-        setError('Vui lòng nhập ít nhất 1 sản phẩm kèm mã Serial (S/N).')
+        setError('Vui lòng nhập ít nhất 1 sản phẩm kèm mã SerialNumber.')
         return
       }
 
@@ -493,12 +493,12 @@ export function AdminInventoryPage({ roles, token }: Props) {
         const row = stockInItems[i]
         const sn = row.serialNumber.trim()
         if (!sn) {
-          setError(`Dòng #${i + 1}: Vui lòng nhập mã Serial (S/N) thực tế trên sản phẩm.`)
+          setError(`Dòng #${i + 1}: Vui lòng nhập mã SerialNumber thực tế trên sản phẩm.`)
           return
         }
         const key = sn.toUpperCase()
         if (seen.has(key)) {
-          setError(`Mã Serial "${sn}" bị trùng ở dòng #${i + 1}. Mỗi sản phẩm vật lý phải có mã S/N duy nhất.`)
+          setError(`Mã SerialNumber "${sn}" bị trùng ở dòng #${i + 1}. Mỗi sản phẩm vật lý phải có mã SerialNumber duy nhất.`)
           return
         }
         seen.add(key)
@@ -557,7 +557,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
       supplierId: 0,
       requestedQuantity: String(Math.max(5, item.reorderLevel * 2 - item.availableQuantity)),
       reason: item.availableQuantity <= 0 ? 'OutOfStock' : 'LowStock',
-      customerNote: `Đề xuất bổ sung tồn kho cho ${item.productName} (hiện khả dụng: ${item.availableQuantity}).`,
+      customerNote: `Đề xuất bổ sung tồn kho cho ${item.productName} (số lượng tồn kho còn khả dụng hiện tại: ${item.availableQuantity}).`,
     })
     setActiveTab('purchase-requests')
   }
@@ -589,7 +589,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
       })),
     )
     setCostWarning('')
-    setSuccess(`Đã điền sẵn ${qty} dòng nhập kho từ phiếu đề xuất ${pr.requestCode}. Vui lòng nhập mã S/N thực tế từng máy.`)
+    setSuccess(`Đã điền sẵn ${qty} dòng nhập kho từ phiếu đề xuất ${pr.requestCode}. Vui lòng nhập mã SerialNumber thực tế cho từng máy.`)
   }
 
   async function handleCreatePurchaseRequest(e: FormEvent) {
@@ -653,12 +653,12 @@ export function AdminInventoryPage({ roles, token }: Props) {
     <>
       <section className="section-heading" style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '16px' }}>
         <div>
-          <span className="eyebrow">Quản lý kho & Đích danh theo mã Serial (S/N)</span>
+          <span className="eyebrow">Quản lý kho & Đích danh theo mã SerialNumber</span>
           <h2>{activeTab === 'inventory' ? 'Tồn kho từng máy & Nhập / Xuất kho' : 'Phiếu đề xuất mua hàng / nhập hàng'}</h2>
           <p>
             {activeTab === 'inventory'
-              ? 'Bấm vào từng sản phẩm để xổ danh sách máy theo mã S/N, đời sản phẩm và giá vốn nhập riêng.'
-              : 'Lập phiếu đề xuất nhập hàng khi kho hết / tồn thấp hoặc khách hàng có nhu cầu đặt sản phẩm chưa có sẵn.'}
+              ? 'Bấm vào từng sản phẩm để mở danh sách máy theo mã SerialNumber, năm sản xuất và giá vốn nhập riêng.'
+              : 'Lập phiếu đề xuất nhập hàng khi kho hết hàng, tồn kho thấp hoặc khách hàng có nhu cầu đặt sản phẩm chưa có sẵn.'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -675,9 +675,10 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 background: activeTab === 'inventory' ? '#0f172a' : '#ffffff',
                 color: activeTab === 'inventory' ? '#ffffff' : '#334155',
                 cursor: 'pointer',
+                whiteSpace: 'nowrap',
               }}
             >
-              Tồn kho & Nhập/Xuất S/N
+              Tồn kho & Nhập / Xuất SerialNumber
             </button>
           )}
           <button
@@ -728,27 +729,18 @@ export function AdminInventoryPage({ roles, token }: Props) {
       {activeTab === 'inventory' && canManageInventory(roles) && (
         <section className="admin-inventory-layout">
           <div className="admin-inventory-list">
-            <div style={{ marginBottom: '14px', display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <div className="inv-toolbar">
               <input
                 type="text"
-                placeholder="Tìm sản phẩm, SKU, hãng trong kho..."
+                placeholder="Tìm sản phẩm, mã SKU, thương hiệu trong kho..."
                 value={inventorySearch}
                 onChange={(e) => {
                   setInventorySearch(e.target.value)
                   setInventoryPage(1)
                 }}
-                style={{
-                  flex: 1,
-                  minWidth: '220px',
-                  padding: '10px 14px',
-                  borderRadius: '12px',
-                  border: '1px solid var(--blue-100)',
-                  outline: 'none',
-                  fontSize: '13px',
-                }}
               />
-              <small style={{ color: '#64748b', fontSize: '12px' }}>
-                Bấm <strong>Xem S/N</strong> để xổ từng máy vật lý
+              <small className="inv-toolbar-hint">
+                Bấm <strong>Xem mã SerialNumber</strong> để mở danh sách từng máy vật lý
               </small>
             </div>
 
@@ -762,96 +754,70 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 const serialKey = `${item.warehouseId}-${item.skuId}`
                 const serialList = serialsByKey[serialKey] ?? []
                 const isLoadingSerials = loadingSerialsKey === serialKey
+                const isOut = item.availableQuantity <= 0
                 const isLow = item.availableQuantity <= item.reorderLevel
+                const isSelected = selectedItem?.inventoryId === item.inventoryId
 
                 return (
                   <div
                     key={item.inventoryId}
-                    style={{
-                      background: '#ffffff',
-                      border: selectedItem?.inventoryId === item.inventoryId ? '2px solid #0284c7' : '1px solid #e2e8f0',
-                      borderRadius: '16px',
-                      marginBottom: '10px',
-                      overflow: 'hidden',
-                    }}
+                    className={`inv-card${isSelected ? ' inv-card--selected' : ''}${isExpanded ? ' inv-card--expanded' : ''}`}
                   >
-                    <div
-                      style={{
-                        display: 'grid',
-                        gridTemplateColumns: 'minmax(0, 1.8fr) auto auto auto auto',
-                        gap: '12px',
-                        alignItems: 'center',
-                        padding: '14px 16px',
-                        cursor: 'pointer',
-                        background: isExpanded ? '#f8fafc' : '#ffffff',
-                      }}
-                      onClick={() => chooseItem(item)}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={{ display: 'block', color: '#0f172a', fontSize: '14px' }}>{item.productName}</strong>
-                        <small style={{ color: '#64748b', fontSize: '12px' }}>
-                          {item.categoryName} · {item.brandName} · SKU <code>{item.skuCode}</code> · {item.warehouseName}
+                    <div className="inv-card-top" onClick={() => chooseItem(item)}>
+                      <div className="inv-card-title-wrap">
+                        <strong className="inv-card-name">{item.productName}</strong>
+                        <small className="inv-card-meta">
+                          {item.categoryName} · {item.brandName} · Mã SKU: <code>{item.skuCode}</code> · {item.warehouseName}
                         </small>
                       </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <strong style={{ display: 'block', color: '#0f172a', fontSize: '15px' }}>{item.availableQuantity}</strong>
-                        <small style={{ color: '#64748b', fontSize: '11px' }}>Khả dụng</small>
-                      </div>
-                      <div style={{ textAlign: 'right' }}>
-                        <strong style={{ display: 'block', color: '#334155', fontSize: '15px' }}>{item.quantityOnHand}</strong>
-                        <small style={{ color: '#64748b', fontSize: '11px' }}>Tồn thực</small>
-                      </div>
-                      <div>
+                      <div className="inv-card-status-group" onClick={(e) => e.stopPropagation()}>
                         <span className={isLow ? 'stock-badge danger' : 'stock-badge'}>
-                          {item.availableQuantity <= 0 ? 'Hết hàng' : isLow ? 'Tồn thấp' : 'Ổn'}
+                          {isOut ? 'Hết hàng' : isLow ? 'Tồn kho thấp' : 'Tồn kho ổn định'}
                         </span>
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => void toggleExpandRow(item)}
-                          style={{
-                            padding: '6px 10px',
-                            borderRadius: '8px',
-                            border: '1px solid #bae6fd',
-                            background: isExpanded ? '#0284c7' : '#f0f9ff',
-                            color: isExpanded ? '#ffffff' : '#0369a1',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {isExpanded ? '▴ Ẩn S/N' : `▾ Xem S/N (${item.serialInStockCount ?? 0})`}
-                        </button>
                         {isLow && (
                           <button
                             type="button"
+                            className="inv-pr-btn"
                             onClick={() => openPurchaseRequestFromLowStock(item)}
                             title="Tạo phiếu đề xuất nhập hàng cho sản phẩm này"
-                            style={{
-                              padding: '6px 9px',
-                              borderRadius: '8px',
-                              border: '1px solid #fde68a',
-                              background: '#fffbeb',
-                              color: '#b45309',
-                              fontSize: '11px',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              whiteSpace: 'nowrap',
-                            }}
                           >
-                            + Đề xuất nhập
+                            + Đề xuất nhập hàng
                           </button>
                         )}
                       </div>
                     </div>
 
+                    <div className="inv-card-footer" onClick={() => chooseItem(item)}>
+                      <div className="inv-metric inv-metric--divider">
+                        <span className="inv-metric-label">Số lượng tồn kho còn khả dụng</span>
+                        <strong className={`inv-metric-value${isOut ? ' is-out' : isLow ? ' is-low' : ''}`}>
+                          {item.availableQuantity}
+                          <span className="inv-metric-unit">máy</span>
+                        </strong>
+                      </div>
+                      <div className="inv-metric">
+                        <span className="inv-metric-label">Số lượng tồn kho thực tế</span>
+                        <strong className="inv-metric-value">
+                          {item.quantityOnHand}
+                          <span className="inv-metric-unit">máy</span>
+                        </strong>
+                      </div>
+                      <div className="inv-card-serial-action" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          className={`inv-serial-btn${isExpanded ? ' is-expanded' : ''}`}
+                          onClick={() => void toggleExpandRow(item)}
+                        >
+                          {isExpanded ? '▴ Ẩn mã SerialNumber' : `▾ Xem mã SerialNumber (${item.serialInStockCount ?? 0})`}
+                        </button>
+                      </div>
+                    </div>
+
                     {isExpanded && (
-                      <div style={{ borderTop: '1px solid #e2e8f0', padding: '12px 16px', background: '#f8fafc' }}>
+                      <div className="inv-serial-drawer">
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                           <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-                            Danh sách thiết bị vật lý theo mã S/N — Giá vốn TB: {formatPrice(item.averageUnitCost)}
+                            Danh sách thiết bị vật lý theo mã SerialNumber — Giá vốn trung bình: {formatPrice(item.averageUnitCost)}
                           </span>
                           <div style={{ display: 'flex', gap: '6px' }}>
                             <button
@@ -896,22 +862,22 @@ export function AdminInventoryPage({ roles, token }: Props) {
                         </div>
 
                         {isLoadingSerials ? (
-                          <div style={{ fontSize: '12px', color: '#64748b', padding: '10px 0' }}>Đang tải danh sách mã S/N...</div>
+                          <div style={{ fontSize: '12px', color: '#64748b', padding: '10px 0' }}>Đang tải danh sách mã SerialNumber...</div>
                         ) : serialList.length === 0 ? (
                           <div style={{ fontSize: '12px', color: '#64748b', padding: '10px 0' }}>
-                            Chưa có mã S/N nào phù hợp bộ lọc này.
+                            Chưa có mã SerialNumber nào phù hợp bộ lọc này.
                           </div>
                         ) : (
                           <div style={{ overflowX: 'auto', maxHeight: '260px', overflowY: 'auto', background: '#fff', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                            <table className="inv-serial-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
                               <thead>
                                 <tr style={{ background: '#f1f5f9', color: '#475569', textAlign: 'left', borderBottom: '1px solid #e2e8f0' }}>
                                   <th style={{ padding: '7px 10px' }}>#</th>
-                                  <th style={{ padding: '7px 10px' }}>Mã Serial (S/N)</th>
-                                  <th style={{ padding: '7px 10px' }}>Đời</th>
+                                  <th style={{ padding: '7px 10px' }}>Mã SerialNumber</th>
+                                  <th style={{ padding: '7px 10px' }}>Năm sản xuất</th>
                                   <th style={{ padding: '7px 10px', textAlign: 'right' }}>Giá nhập riêng</th>
                                   <th style={{ padding: '7px 10px', textAlign: 'center' }}>Trạng thái</th>
-                                  <th style={{ padding: '7px 10px' }}>Phiếu nhập / Đơn</th>
+                                  <th style={{ padding: '7px 10px' }}>Phiếu nhập / Đơn hàng</th>
                                   <th style={{ padding: '7px 10px' }}>Ngày nhập</th>
                                 </tr>
                               </thead>
@@ -994,7 +960,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                   setSkuSearchQuery('')
                 }}
               >
-                Nhập kho (theo S/N)
+                Nhập kho (mã SerialNumber)
               </button>
               <button
                 className={mode === 'out' ? 'active' : ''}
@@ -1012,7 +978,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
 
             <form className="admin-product-form stock-form" onSubmit={handleSubmit}>
               <span className="eyebrow">{mode === 'in' ? 'Phiếu nhập đích danh từng máy' : 'Phiếu xuất kho'}</span>
-              <h3>{mode === 'in' ? 'Nhập kho & quét mã S/N' : 'Trừ tồn kho'}</h3>
+              <h3>{mode === 'in' ? 'Nhập kho & quét mã SerialNumber' : 'Trừ tồn kho'}</h3>
 
               {mode === 'in' && form.purchaseRequestId > 0 && (
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '12px', color: '#1e40af', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
@@ -1129,7 +1095,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 {mode === 'in' && selectedStockableSku && (
                   <small style={{ color: '#0369a1', fontWeight: 600 }}>
                     Giá bán: {formatPrice(selectedStockableSku.sellingPrice)}
-                    {selectedStockableSku.defaultModelYear ? ` · Đời mặc định: ${selectedStockableSku.defaultModelYear}` : ''}
+                    {selectedStockableSku.defaultModelYear ? ` · Năm sản xuất mặc định: ${selectedStockableSku.defaultModelYear}` : ''}
                     {selectedStockableSku.lastUnitCost ? ` · Giá nhập gần nhất: ${formatPrice(selectedStockableSku.lastUnitCost)}` : ''}
                   </small>
                 )}
@@ -1193,8 +1159,8 @@ export function AdminInventoryPage({ roles, token }: Props) {
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto', padding: '8px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569' }}>
-                      Nhập tay mã Serial (S/N) thực tế & giá nhập riêng cho từng chiếc ({stockInItems.length} máy):
+                    <div style={{ fontSize: '11.5px', fontWeight: 700, color: '#475569' }}>
+                      Nhập mã SerialNumber thực tế và giá nhập riêng cho từng sản phẩm ({stockInItems.length} máy):
                     </div>
                     {stockInItems.map((row, idx) => (
                       <div
@@ -1252,12 +1218,12 @@ export function AdminInventoryPage({ roles, token }: Props) {
                         <input
                           type="text"
                           required
-                          placeholder={`Mã S/N trên tem máy #${idx + 1} (VD: SN-SS2025-001)`}
+                          placeholder={`Mã SerialNumber trên tem máy #${idx + 1} (Ví dụ: SN-SS2025-001)`}
                           value={row.serialNumber}
                           onChange={(e) => updateStockInRow(idx, { serialNumber: e.target.value })}
                           style={{ padding: '7px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px', fontFamily: 'monospace' }}
                         />
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 90px', gap: '6px' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 118px', gap: '6px' }}>
                           <input
                             type="number"
                             min={1}
@@ -1271,7 +1237,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                             type="number"
                             min={2010}
                             max={2035}
-                            placeholder="Đời (năm)"
+                            placeholder="Năm sản xuất"
                             value={row.modelYear}
                             onChange={(e) => updateStockInRow(idx, { modelYear: e.target.value })}
                             style={{ padding: '7px 8px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '12px' }}
@@ -1281,9 +1247,10 @@ export function AdminInventoryPage({ roles, token }: Props) {
                     ))}
                   </div>
 
-                  <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: '12px', color: '#166534' }}>
+                  <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: '12px', color: '#166534', display: 'grid', gap: '3px' }}>
                     <div>Tổng số lượng: <strong>{stockInSummary.count} máy</strong></div>
-                    <div>Tổng trị giá nhập: <strong>{formatPrice(stockInSummary.total)}</strong> · TB: <strong>{formatPrice(Math.round(stockInSummary.avg))}</strong>/máy</div>
+                    <div>Tổng trị giá nhập: <strong>{formatPrice(stockInSummary.total)}</strong></div>
+                    <div>Đơn giá nhập trung bình: <strong>{formatPrice(Math.round(stockInSummary.avg))}</strong> / máy</div>
                   </div>
                 </>
               ) : (
@@ -1317,7 +1284,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
               {mode === 'in' && costWarning && (
                 <div className="stock-cost-warning" role="alert">
                   <strong>⚠ Giá nhập bất thường</strong>
-                  <p>{costWarning} Giá này tác động trực tiếp đến giá vốn đích danh từng S/N và báo cáo lợi nhuận.</p>
+                  <p>{costWarning} Giá này tác động trực tiếp đến giá vốn đích danh từng mã SerialNumber và báo cáo lợi nhuận.</p>
                   <div>
                     <button disabled={saving} onClick={() => setCostWarning('')} type="button">Kiểm tra lại</button>
                     <button disabled={saving} onClick={() => void saveInventory(true)} type="button">
@@ -1393,7 +1360,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                             {pr.productName}
                           </strong>
                           <small style={{ color: '#475569', fontSize: '12px' }}>
-                            SKU: <code>{pr.skuCode}</code> · Kho: {pr.warehouseName} · Đề xuất nhập: <strong>{pr.requestedQuantity} máy</strong> (tồn khả dụng hiện tại: {pr.currentAvailableQuantity})
+                            Mã SKU: <code>{pr.skuCode}</code> · Kho: {pr.warehouseName} · Đề xuất nhập: <strong>{pr.requestedQuantity} máy</strong> (số lượng tồn kho còn khả dụng: {pr.currentAvailableQuantity})
                           </small>
                         </div>
                       </div>
@@ -1521,7 +1488,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 Ghi chú / Thông tin nhu cầu khách hàng
                 <textarea
                   rows={3}
-                  placeholder="VD: Khách anh Nam (0909...) cần mua 2 máy giao trong tuần..."
+                  placeholder="Ví dụ: Khách anh Nam (0909...) cần mua 2 máy giao trong tuần..."
                   value={prForm.customerNote}
                   onChange={(e) => setPrForm({ ...prForm, customerNote: e.target.value })}
                 />
@@ -1557,11 +1524,11 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
                   <thead>
                     <tr style={{ borderBottom: '2px solid #cbd5e1', color: '#475569', fontWeight: 800 }}>
-                      <th style={{ padding: '12px 8px' }}>Mã GD</th>
+                      <th style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>Mã giao dịch</th>
                       <th style={{ padding: '12px 8px' }}>Sản phẩm</th>
                       <th style={{ padding: '12px 8px' }}>Kho</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'center' }}>Số lượng</th>
-                      <th style={{ padding: '12px 8px', textAlign: 'right' }}>Đơn giá TB</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>Số lượng</th>
+                      <th style={{ padding: '12px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>Đơn giá trung bình</th>
                       <th style={{ padding: '12px 8px' }}>Thời gian</th>
                       <th style={{ padding: '12px 8px' }}>Người tạo</th>
                       <th style={{ padding: '12px 8px', textAlign: 'center' }}>Thao tác</th>
@@ -1645,7 +1612,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
             <div className="modal-head">
               <div>
                 <span className="eyebrow">Chi tiết lịch sử kho</span>
-                <h3>Mã GD #{selectedMovement.stockMovementId}</h3>
+                <h3>Mã giao dịch #{selectedMovement.stockMovementId}</h3>
               </div>
               <button type="button" onClick={() => setSelectedMovement(null)}>Đóng</button>
             </div>
@@ -1680,7 +1647,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', borderTop: '1px solid #f1f5f9', paddingTop: '10px' }}>
                 <div>
-                  <span style={{ color: '#64748b', fontSize: '12px' }}>Đơn giá TB</span>
+                  <span style={{ color: '#64748b', fontSize: '12px' }}>Đơn giá trung bình</span>
                   <strong style={{ display: 'block', color: '#0f172a', marginTop: '2px' }}>{selectedMovement.unitCost ? formatPrice(selectedMovement.unitCost) : '—'}</strong>
                 </div>
                 <div>
@@ -1702,7 +1669,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
       )}
 
       <p className="form-hint">
-        Mỗi thiết bị nhập kho đều được định danh theo mã Serial (S/N) vật lý, đời sản phẩm và giá vốn nhập riêng để tính lãi/lỗ đích danh.
+        Mỗi thiết bị nhập kho đều được định danh theo mã SerialNumber vật lý, năm sản xuất và giá vốn nhập riêng để tính lãi/lỗ đích danh.
       </p>
     </>
   )

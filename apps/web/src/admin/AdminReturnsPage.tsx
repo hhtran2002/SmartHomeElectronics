@@ -170,7 +170,7 @@ export function AdminReturnsPage({ roles, token }: Props) {
               </button>
             ))}
           </div>
-          <input type="search" aria-label="Tìm yêu cầu hoàn hàng" placeholder="Tìm mã đơn, khách hàng, SĐT, lý do…" value={search} onChange={(event) => setSearch(event.target.value)} />
+          <input type="search" aria-label="Tìm yêu cầu hoàn hàng" placeholder="Tìm mã đơn hàng, khách hàng, số điện thoại, lý do…" value={search} onChange={(event) => setSearch(event.target.value)} />
         </div>
         {loading ? <div className="status-card">Đang tải yêu cầu hoàn hàng...</div> : (
           <div className="rr-list">

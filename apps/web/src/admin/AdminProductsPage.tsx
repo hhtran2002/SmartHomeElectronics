@@ -634,7 +634,7 @@ function ProductForm({
                   Tên thông số *
                   <input
                     type="text"
-                    placeholder="VD: Công suất, Số vùng nấu, Mặt kính..."
+                    placeholder="Ví dụ: Công suất, Số vùng nấu, Mặt kính..."
                     value={newAttrName}
                     onChange={(e) => setNewAttrName(e.target.value)}
                     onKeyDown={(e) => {
@@ -664,7 +664,7 @@ function ProductForm({
                   Đơn vị (nếu có)
                   <input
                     type="text"
-                    placeholder="VD: W, Lít, inch..."
+                    placeholder="Ví dụ: W, Lít, inch..."
                     value={newAttrUnit}
                     onChange={(e) => setNewAttrUnit(e.target.value)}
                     style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
@@ -1162,7 +1162,7 @@ export function AdminProductsPage({ brands, categories, roles, token }: Props) {
                 <span>Danh mục</span>
                 <span>Thương hiệu</span>
                 <span>Giá bán</span>
-                <span>Khả dụng</span>
+                <span>Số lượng tồn kho còn khả dụng</span>
                 <span>Trạng thái</span>
                 <span>Thao tác</span>
               </div>

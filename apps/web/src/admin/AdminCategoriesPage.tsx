@@ -383,7 +383,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
   if (!canManage) return <div className="status-card error">Chỉ SystemAdmin mới có quyền quản lý danh mục hệ thống.</div>
 
   const tabItems: Array<{ key: MasterTab; label: string }> = [
-    { key: 'categories', label: 'Danh mục SP & Thuộc tính' },
+    { key: 'categories', label: 'Danh mục sản phẩm & Thuộc tính' },
     { key: 'brands', label: 'Thương hiệu' },
     { key: 'warehouses', label: 'Kho hàng' },
     { key: 'suppliers', label: 'Nhà cung cấp' },
@@ -466,7 +466,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
                     <div>
                       <strong style={{ display: 'block', color: '#0f172a', fontSize: '14px' }}>{cat.name}</strong>
                       <small style={{ color: '#64748b', fontSize: '12px' }}>
-                        /{cat.slug} · {cat.productCount} SP · {cat.attributeCount} thuộc tính
+                        /{cat.slug} · {cat.productCount} sản phẩm · {cat.attributeCount} thuộc tính
                       </small>
                     </div>
                     <span style={{
@@ -520,7 +520,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
 
                 <form onSubmit={handleSaveAttribute} style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
-                    <input value={attrName} onChange={(e) => setAttrName(e.target.value)} placeholder="Tên thuộc tính (VD: Năm ra mắt, Công suất)" required style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+                    <input value={attrName} onChange={(e) => setAttrName(e.target.value)} placeholder="Tên thuộc tính (Ví dụ: Năm ra mắt, Công suất)" required style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
                     <select value={attrType} onChange={(e) => setAttrType(e.target.value as 'Text' | 'Number' | 'Boolean')} style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '13px' }}>
                       <option value="Text">Văn bản (Text)</option>
                       <option value="Number">Số (Number)</option>
@@ -575,7 +575,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
                           <td style={{ padding: '8px 10px', color: '#64748b' }}>{attr.unit || '—'}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>{attr.isFilterable ? '✅' : '—'}</td>
                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>{attr.isSearchable ? '✅' : '—'}</td>
-                          <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748b' }}>{attr.usageCount} SP</td>
+                          <td style={{ padding: '8px 10px', textAlign: 'right', color: '#64748b', whiteSpace: 'nowrap' }}>{attr.usageCount} sản phẩm</td>
                           <td style={{ padding: '8px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                             <button
                               type="button"
@@ -616,8 +616,8 @@ export function AdminCategoriesPage({ roles, token }: Props) {
           <span className="eyebrow">Danh mục Thương hiệu (dbo.Brand)</span>
           <h3 style={{ margin: '4px 0 14px', fontSize: '17px' }}>Quản lý Hãng sản xuất ({brands.length})</h3>
           <form onSubmit={handleSaveBrand} style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', alignItems: 'end' }}>
-            <input value={brandForm.brandName} onChange={(e) => setBrandForm({ ...brandForm, brandName: e.target.value })} placeholder="Tên thương hiệu (VD: Samsung)" required style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
-            <input value={brandForm.country} onChange={(e) => setBrandForm({ ...brandForm, country: e.target.value })} placeholder="Xuất xứ (VD: Hàn Quốc, Nhật Bản)" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input value={brandForm.brandName} onChange={(e) => setBrandForm({ ...brandForm, brandName: e.target.value })} placeholder="Tên thương hiệu (Ví dụ: Samsung)" required style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input value={brandForm.country} onChange={(e) => setBrandForm({ ...brandForm, country: e.target.value })} placeholder="Xuất xứ (Ví dụ: Hàn Quốc, Nhật Bản)" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
             <input value={brandForm.description} onChange={(e) => setBrandForm({ ...brandForm, description: e.target.value })} placeholder="Mô tả ngắn" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
             {editingBrandId && (
               <select value={brandForm.status} onChange={(e) => setBrandForm({ ...brandForm, status: e.target.value as 'Active' | 'Inactive' })} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}>
@@ -644,7 +644,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
                   <th style={{ padding: '9px 10px' }}>Thương hiệu</th>
                   <th style={{ padding: '9px 10px' }}>Quốc gia</th>
                   <th style={{ padding: '9px 10px' }}>Mô tả</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Số SP</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>Số sản phẩm</th>
                   <th style={{ padding: '9px 10px', textAlign: 'center' }}>Trạng thái</th>
                   <th style={{ padding: '9px 10px', textAlign: 'right' }}>Thao tác</th>
                 </tr>
@@ -687,7 +687,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
           <span className="eyebrow">Danh mục Kho hàng (dbo.Warehouse)</span>
           <h3 style={{ margin: '4px 0 14px', fontSize: '17px' }}>Quản lý Danh sách Kho lưu trữ ({warehouses.length})</h3>
           <form onSubmit={handleSaveWarehouse} style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', alignItems: 'end' }}>
-            <input value={whForm.warehouseName} onChange={(e) => setWhForm({ ...whForm, warehouseName: e.target.value })} placeholder="Tên kho (VD: Kho Tổng TP.HCM)" required style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
+            <input value={whForm.warehouseName} onChange={(e) => setWhForm({ ...whForm, warehouseName: e.target.value })} placeholder="Tên kho (Ví dụ: Kho Tổng TP. Hồ Chí Minh)" required style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
             <input value={whForm.address} onChange={(e) => setWhForm({ ...whForm, address: e.target.value })} placeholder="Địa chỉ kho" style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }} />
             {editingWhId && (
               <select value={whForm.status} onChange={(e) => setWhForm({ ...whForm, status: e.target.value as 'Active' | 'Inactive' })} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}>
@@ -713,8 +713,8 @@ export function AdminCategoriesPage({ roles, token }: Props) {
                 <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
                   <th style={{ padding: '9px 10px' }}>Tên kho</th>
                   <th style={{ padding: '9px 10px' }}>Địa chỉ</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Số SKU</th>
-                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Tổng tồn thực tế</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right', whiteSpace: 'nowrap' }}>Số mã SKU</th>
+                  <th style={{ padding: '9px 10px', textAlign: 'right' }}>Tổng số lượng tồn kho thực tế</th>
                   <th style={{ padding: '9px 10px', textAlign: 'center' }}>Trạng thái</th>
                   <th style={{ padding: '9px 10px', textAlign: 'right' }}>Thao tác</th>
                 </tr>
@@ -774,7 +774,7 @@ export function AdminCategoriesPage({ roles, token }: Props) {
                 </button>
               )}
               <button type="submit" disabled={saving} style={{ padding: '8px 16px', borderRadius: '8px', border: 0, background: '#0284c7', color: '#fff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}>
-                {editingSupId ? 'Lưu NCC' : '+ Thêm NCC'}
+                {editingSupId ? 'Lưu nhà cung cấp' : '+ Thêm nhà cung cấp'}
               </button>
             </div>
           </form>
