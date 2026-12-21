@@ -4,6 +4,8 @@ import {
   getCatalogImageIndexStatus,
   getCatalogIndexStatus,
   getAiEvaluationReport,
+  getGeminiKeyPoolStatus,
+  probeGeminiKeyPool,
   reindexCatalog,
   reindexCatalogImages,
   runAiEvaluationBenchmark,
@@ -18,4 +20,6 @@ adminAiRouter.get('/catalog-image-index', getCatalogImageIndexStatus)
 adminAiRouter.post('/catalog-image-index', reindexCatalogImages)
 adminAiRouter.get('/evaluation', getAiEvaluationReport)
 adminAiRouter.post('/evaluation/run', runAiEvaluationBenchmark)
+adminAiRouter.get('/pool-status', getGeminiKeyPoolStatus)
+adminAiRouter.post('/pool-status/probe', probeGeminiKeyPool)
 

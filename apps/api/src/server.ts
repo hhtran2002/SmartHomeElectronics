@@ -2,6 +2,7 @@ import 'dotenv/config'
 import cors from 'cors'
 import express from 'express'
 import { getPool } from './config/database.js'
+import { getGeminiPoolStatus, probeGeminiKeys } from './services/geminiResilience.js'
 import { adminDashboardRouter } from './routes/adminDashboard.js'
 import { adminAiRouter } from './routes/adminAi.js'
 import { adminCategoriesRouter } from './routes/adminCategories.js'
@@ -45,10 +46,19 @@ app.get('/api/health', async (_request, response, next) => {
     const result = await pool.request().query(`
       SELECT DB_NAME() AS databaseName, SYSDATETIME() AS serverTime
     `)
+    const geminiPool = getGeminiPoolStatus().summary
     response.json({
       status: 'ok',
       database: result.recordset[0].databaseName,
       serverTime: result.recordset[0].serverTime,
+      aiPool: {
+        totalKeys: geminiPool.totalKeys,
+        healthyKeys: geminiPool.healthyKeys,
+        cooldownKeys: geminiPool.cooldownKeys,
+        disabledKeys: geminiPool.disabledKeys,
+        ready: geminiPool.ready,
+        chatModels: geminiPool.chatModels,
+      },
     })
   } catch (error) {
     next(error)
@@ -100,4 +110,12 @@ app.use((
 
 app.listen(port, () => {
   console.log(`API đang chạy tại http://localhost:${port}`)
+  if (process.env.GEMINI_SKIP_STARTUP_PROBE !== 'true') {
+    void probeGeminiKeys({ includeEmbedding: true, printLog: true }).catch((error) => {
+      console.error(
+        '[Gemini Pool] Không thể kiểm tra sức khỏe API key khi khởi động:',
+        error instanceof Error ? error.message : String(error),
+      )
+    })
+  }
 })

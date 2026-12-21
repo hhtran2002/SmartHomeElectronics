@@ -5,6 +5,7 @@
  *   npm run test:hybrid-search -- --unit  # chỉ unit test thuần (không cần DB/Qdrant/LLM)
  */
 import assert from 'node:assert/strict'
+import { hasConfiguredGeminiKeys } from '../services/geminiResilience.js'
 import {
   detectHouseholdSize,
   hybridProductSearch,
@@ -350,8 +351,8 @@ async function runIntegrationTests() {
   })
 
   const parsers: Array<'rule' | 'auto'> = ['rule']
-  if (process.env.GEMINI_API_KEY?.trim()) parsers.push('auto')
-  else console.log('  (bỏ qua chế độ LLM: thiếu GEMINI_API_KEY)')
+  if (hasConfiguredGeminiKeys()) parsers.push('auto')
+  else console.log('  (bỏ qua chế độ LLM: thiếu GEMINI_API_KEYS / GEMINI_API_KEY)')
 
   for (const parser of parsers) {
     for (const c of cases) {

@@ -7,6 +7,7 @@
     "build": "tsc",
     "test:employee-workflow": "tsx src/scripts/testEmployeeWorkflow.ts",
     "test:hybrid-search": "tsx src/scripts/selfTestHybridSearch.ts",
+    "test:gemini-pool": "tsx src/scripts/testGeminiPool.ts",
     "rag:index": "tsx src/scripts/indexCatalog.ts",
     "rag:index-images": "tsx src/scripts/indexCatalogImages.ts",
     "start": "node dist/server.js"

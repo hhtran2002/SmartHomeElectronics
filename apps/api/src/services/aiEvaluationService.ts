@@ -1,3 +1,4 @@
+import { getConfiguredChatModels } from './geminiResilience.js'
 import { getPool, sql } from '../config/database.js'
 import { hybridProductSearch } from './aiQueryService.js'
 import { evaluateImageVectorRetrieval } from './imageSearchService.js'
@@ -187,9 +188,10 @@ const REPEATED_REC_CASES = [
 ]
 
 export function getCurrentModelCard(): AiModelCard {
+  const chatModels = getConfiguredChatModels()
   return {
-    llmPrimary: process.env.GEMINI_CHAT_MODEL?.trim() || 'gemini-3.5-flash-lite',
-    llmFallback: process.env.GEMINI_FALLBACK_MODEL?.trim() || 'gemini-3.6-flash',
+    llmPrimary: chatModels[0] || 'gemini-3.5-flash-lite',
+    llmFallback: chatModels.slice(1).join(', ') || 'gemini-3.5-flash',
     embeddingModel: 'gemini-embedding-2',
     vectorDimension: 768,
     vectorDatabase: 'Qdrant Cloud / Local (Cosine Similarity)',

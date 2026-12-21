@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import type { AuthRequest } from '../auth.js'
 import { getImageIndexStatus, indexProductImageCatalog } from '../services/imageSearchService.js'
+import { getGeminiPoolStatus, probeGeminiKeys } from '../services/geminiResilience.js'
 import { getRagStatus, indexProductCatalog } from '../services/ragIndexService.js'
 import {
   getEvaluationHistory,
@@ -53,6 +54,23 @@ export async function getAiEvaluationReport(request: AuthRequest, response: Resp
     }
     const history = await getEvaluationHistory(6).catch(() => [])
     response.json({ data: report, history })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function getGeminiKeyPoolStatus(_request: Request, response: Response, next: NextFunction) {
+  try {
+    response.json({ data: getGeminiPoolStatus() })
+  } catch (error) {
+    next(error)
+  }
+}
+
+export async function probeGeminiKeyPool(request: Request, response: Response, next: NextFunction) {
+  try {
+    const includeEmbedding = request.query?.includeEmbedding !== 'false'
+    response.json({ data: await probeGeminiKeys({ includeEmbedding, printLog: true }) })
   } catch (error) {
     next(error)
   }

@@ -1,4 +1,4 @@
-import { GoogleGenAI } from '@google/genai'
+import { createHash } from 'node:crypto'
 import { QdrantClient } from '@qdrant/js-client-rest'
 import sharp from 'sharp'
 import { getPool } from '../config/database.js'
@@ -7,13 +7,24 @@ import {
   FINAL_PRICE_CASE_SQL,
   normalizeVn,
 } from './aiCatalogMetaService.js'
-import { retryGeminiOperation, runWithChatModelFallback } from './geminiResilience.js'
+import {
+  AiServiceUnavailableError,
+  TtlCache,
+  runWithChatModelFallback,
+  runWithGeminiKey,
+} from './geminiResilience.js'
 
 const imageCollectionName = 'product_images'
 const productIdPayloadField = 'productId'
 const vectorSize = 768
 const embeddingModel = 'gemini-embedding-2'
 const IMAGE_FALLBACK_MIN_SCORE = Number(process.env.AI_IMAGE_FALLBACK_MIN_SCORE ?? 0.62)
+const imageEmbeddingCache = new TtlCache<number[]>('image_embedding', 15 * 60_000, 60)
+const imageInspectionCache = new TtlCache<{ observed: VisualObservation; uncertaintyReasons: string[] }>('image_inspection', 15 * 60_000, 60)
+
+function hashImageBuffer(buffer: Buffer) {
+  return createHash('sha256').update(buffer).digest('hex')
+}
 const maxCatalogImageBytes = 8 * 1024 * 1024
 const defaultAllowedCatalogImageHosts = [
   'cdn.tgdd.vn',
@@ -90,14 +101,10 @@ type VisualObservation = {
   visibleFeatures: string[]
 }
 
-function requireEnv(name: 'GEMINI_API_KEY' | 'QDRANT_URL' | 'QDRANT_API_KEY') {
+function requireEnv(name: 'QDRANT_URL' | 'QDRANT_API_KEY') {
   const value = process.env[name]?.trim()
   if (!value) throw new Error(`Missing required environment variable: ${name}`)
   return value
-}
-
-function getGeminiClient() {
-  return new GoogleGenAI({ apiKey: requireEnv('GEMINI_API_KEY') })
 }
 
 function getQdrantClient() {
@@ -219,8 +226,14 @@ async function downloadCatalogImage(value: string, redirectCount = 0): Promise<{
   return normalizeImageForAi(buffer)
 }
 
-async function createImageEmbedding(buffer: Buffer, mimeType: SupportedImageMime) {
-  const result = await retryGeminiOperation(() => getGeminiClient().models.embedContent({
+async function createImageEmbedding(buffer: Buffer, mimeType: SupportedImageMime, useCache = true) {
+  const cacheKey = useCache ? hashImageBuffer(buffer) : ''
+  if (useCache) {
+    const cached = imageEmbeddingCache.get(cacheKey)
+    if (cached) return [...cached]
+  }
+
+  const result = await runWithGeminiKey(embeddingModel, (gemini) => gemini.models.embedContent({
     model: embeddingModel,
     contents: [{
       inlineData: {
@@ -238,6 +251,7 @@ async function createImageEmbedding(buffer: Buffer, mimeType: SupportedImageMime
     throw new Error(`Gemini returned an image embedding with ${vector.length} dimensions; expected ${vectorSize}.`)
   }
 
+  if (useCache) imageEmbeddingCache.set(cacheKey, vector)
   return vector
 }
 
@@ -281,7 +295,7 @@ async function embedCatalogImages(images: ProductImageForIndex[]) {
       const downloaded = await downloadCatalogImage(image.imageUrl)
       indexed.push({
         image,
-        vector: await createImageEmbedding(downloaded.buffer, downloaded.mimeType),
+        vector: await createImageEmbedding(downloaded.buffer, downloaded.mimeType, false),
       })
     } catch (error) {
       failedImages.push({
@@ -623,8 +637,16 @@ function fallbackClarifyingQuestion(observed: {
 }
 
 async function inspectUploadedImage(buffer: Buffer, mimeType: SupportedImageMime) {
-  const gemini = getGeminiClient()
-  const result = await runWithChatModelFallback((model) => gemini.models.generateContent({
+  const cacheKey = hashImageBuffer(buffer)
+  const cached = imageInspectionCache.get(cacheKey)
+  if (cached) {
+    return {
+      observed: { ...cached.observed, visibleFeatures: [...cached.observed.visibleFeatures] },
+      uncertaintyReasons: [...cached.uncertaintyReasons],
+    }
+  }
+
+  const result = await runWithChatModelFallback((gemini, model) => gemini.models.generateContent({
     model,
     contents: [
       {
@@ -681,7 +703,7 @@ async function inspectUploadedImage(buffer: Buffer, mimeType: SupportedImageMime
   }))
 
   const parsed = JSON.parse(result.text || '{}') as ParsedVisualAnswer
-  return {
+  const output = {
     observed: {
       category: cleanText(parsed.observed?.category, 100),
       brand: cleanText(parsed.observed?.brand, 100),
@@ -691,6 +713,8 @@ async function inspectUploadedImage(buffer: Buffer, mimeType: SupportedImageMime
     } satisfies VisualObservation,
     uncertaintyReasons: cleanTextList(parsed.uncertaintyReasons, 6),
   }
+  imageInspectionCache.set(cacheKey, output)
+  return output
 }
 
 async function analyzeImageCandidates(input: {
@@ -702,8 +726,7 @@ async function analyzeImageCandidates(input: {
   observed: VisualObservation
   observationUncertaintyReasons: string[]
 }) {
-  const gemini = getGeminiClient()
-  const result = await runWithChatModelFallback((model) => gemini.models.generateContent({
+  const result = await runWithChatModelFallback((gemini, model) => gemini.models.generateContent({
     model,
     contents: [
       {
@@ -860,24 +883,65 @@ export async function searchCatalogByImage(input: {
       .map(Number)
       .filter((id) => Number.isInteger(id) && id > 0),
   )].slice(0, 5)
-  const [candidates, inspection] = await Promise.all([
+  const [candidates, inspectionResult] = await Promise.all([
     findImageCandidates(
       normalizedImage.buffer,
       normalizedImage.mimeType,
       contextProductIds,
     ),
-    inspectUploadedImage(normalizedImage.buffer, normalizedImage.mimeType),
+    inspectUploadedImage(normalizedImage.buffer, normalizedImage.mimeType).catch((error) => {
+      if (error instanceof AiServiceUnavailableError) return null
+      throw error
+    }),
   ])
   const products = await loadImageSearchProducts(candidates)
-  const analysis = await analyzeImageCandidates({
-    buffer: normalizedImage.buffer,
-    mimeType: normalizedImage.mimeType,
-    clarification: cleanText(input.clarification, 300),
-    candidates,
-    products,
-    observed: inspection.observed,
-    observationUncertaintyReasons: inspection.uncertaintyReasons,
-  })
+  const fallbackVisualProducts = products
+    .filter((product) => product.visualScore >= IMAGE_FALLBACK_MIN_SCORE)
+    .slice(0, 4)
+
+  if (!inspectionResult) {
+    if (fallbackVisualProducts.length === 0) throw new AiServiceUnavailableError()
+    console.warn('[Image Search Fallback] Vision LLM tạm gián đoạn -> trả kết quả tương đồng trực tiếp từ Qdrant.')
+    return {
+      decision: 'similar_matches' as const,
+      observed: { category: fallbackVisualProducts[0].category, brand: '', modelText: '', color: '', visibleFeatures: [] },
+      answer: 'Hệ thống phân tích chi tiết ảnh đang quá tải, nhưng đã đối chiếu vector hình ảnh và tìm thấy các sản phẩm tương đồng nhất trong cửa hàng.',
+      clarifyingQuestion: '',
+      productIds: fallbackVisualProducts.map((p) => p.productId),
+      uncertaintyReasons: ['Kết quả dựa trên đối chiếu vector hình ảnh Qdrant.'],
+      products: fallbackVisualProducts.map((p) => ({ productId: p.productId, slug: p.slug })),
+      recommendedProducts: [] as Array<{ productId: number; slug: string }>,
+    }
+  }
+
+  const inspection = inspectionResult
+  let analysis: Awaited<ReturnType<typeof analyzeImageCandidates>>
+  try {
+    analysis = await analyzeImageCandidates({
+      buffer: normalizedImage.buffer,
+      mimeType: normalizedImage.mimeType,
+      clarification: cleanText(input.clarification, 300),
+      candidates,
+      products,
+      observed: inspection.observed,
+      observationUncertaintyReasons: inspection.uncertaintyReasons,
+    })
+  } catch (error) {
+    if (error instanceof AiServiceUnavailableError && fallbackVisualProducts.length > 0) {
+      console.warn('[Image Search Fallback] Vision analysis tạm gián đoạn -> trả kết quả tương đồng từ Qdrant.')
+      return {
+        decision: 'similar_matches' as const,
+        observed: inspection.observed,
+        answer: 'Hệ thống đối chiếu sâu đang quá tải, nhưng đã tìm thấy một số sản phẩm có hình dáng tương đồng nhất trong catalog cửa hàng.',
+        clarifyingQuestion: '',
+        productIds: fallbackVisualProducts.map((p) => p.productId),
+        uncertaintyReasons: inspection.uncertaintyReasons,
+        products: fallbackVisualProducts.map((p) => ({ productId: p.productId, slug: p.slug })),
+        recommendedProducts: [] as Array<{ productId: number; slug: string }>,
+      }
+    }
+    throw error
+  }
   let selectedProducts = products.filter((product) => analysis.productIds.includes(product.productId))
 
   // similar_matches mà chỉ có 1-2 kết quả: bổ sung thêm mẫu cùng danh mục để khách có vài lựa chọn (tối đa 4).

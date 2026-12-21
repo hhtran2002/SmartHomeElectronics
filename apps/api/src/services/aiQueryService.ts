@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai'
 import { getPool, sql } from '../config/database.js'
 import {
   ACTIVE_PROMOTION_OUTER_APPLY_SQL,
@@ -7,23 +6,28 @@ import {
   detectInStockIntent,
   detectPromotionIntent,
   extractQuickQueryIntent,
-  invalidateAiCatalogMetaCache,
+  invalidateAiCatalogMetaCache as invalidateBaseAiCatalogMetaCache,
   loadDynamicCatalogMeta,
   normalizeVn,
   resolveCanonicalCategory,
   type DynamicCatalogMeta,
 } from './aiCatalogMetaService.js'
-import { runWithChatModelFallback } from './geminiResilience.js'
+import {
+  TtlCache,
+  hasConfiguredGeminiKeys,
+  runWithChatModelFallback,
+} from './geminiResilience.js'
 import { findCatalogCandidates } from './ragIndexService.js'
 import { getSimilarProducts } from './recommendationService.js'
 
-export { invalidateAiCatalogMetaCache, loadDynamicCatalogMeta, normalizeVn }
+const queryParseCache = new TtlCache<ExtractedQueryAttributes>('query_parse', 15 * 60_000, 300)
 
-function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY?.trim()
-  if (!apiKey) throw new Error('Missing GEMINI_API_KEY')
-  return new GoogleGenAI({ apiKey })
+export function invalidateAiCatalogMetaCache() {
+  invalidateBaseAiCatalogMetaCache()
+  queryParseCache.clear()
 }
+
+export { loadDynamicCatalogMeta, normalizeVn }
 
 export type ExtractedAttribute = {
   attributeName: string
@@ -282,13 +286,21 @@ export async function parseNaturalLanguageQuery(
   preloadedMeta?: DynamicCatalogMeta,
 ): Promise<ExtractedQueryAttributes> {
   const dynamicMeta = preloadedMeta ?? await loadDynamicCatalogMeta()
-  const apiKey = process.env.GEMINI_API_KEY?.trim()
-  if (!apiKey) return ruleBasedFallbackParse(query, dynamicMeta)
+  if (!hasConfiguredGeminiKeys()) return ruleBasedFallbackParse(query, dynamicMeta)
+
+  const cacheKey = `${normalizeVn(query)}|c:${dynamicMeta.categories.length}|b:${dynamicMeta.brands.length}`
+  const cached = queryParseCache.get(cacheKey)
+  if (cached) {
+    return {
+      ...cached,
+      attributes: cached.attributes.map((attr) => ({ ...attr })),
+      detectedKeywords: [...cached.detectedKeywords],
+    }
+  }
 
   const categoryListText = dynamicMeta.categories.map((c) => c.name).join(', ')
   const brandListText = dynamicMeta.brands.join(', ')
 
-  const gemini = getGeminiClient()
   const systemPrompt = `Bạn là chuyên gia phân tích truy vấn mua sắm điện máy gia dụng thông minh (Smart Home Electronics).
 Nhiệm vụ của bạn là phân tích câu hỏi tự nhiên của khách hàng và trích xuất các thuộc tính có cấu trúc (category, brand, khoảng giá VND, trạng thái khuyến mãi/tồn kho, và các thông số kỹ thuật).
 
@@ -328,7 +340,7 @@ Với thuộc tính số có điều kiện lớn hơn/nhỏ hơn, trả value d
 Chỉ trả về JSON đúng cấu trúc yêu cầu.`
 
   try {
-    const response = await runWithChatModelFallback((model) => gemini.models.generateContent({
+    const response = await runWithChatModelFallback((gemini, model) => gemini.models.generateContent({
       model,
       contents: `Phân tích câu truy vấn sau: "${query}"`,
       config: {
@@ -366,7 +378,7 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
     }))
 
     const parsed = JSON.parse(response.text || '{}')
-    return normalizeExtractedQuery({
+    const normalized = normalizeExtractedQuery({
       category: parsed.category || null,
       brand: parsed.brand || null,
       minPrice: typeof parsed.minPrice === 'number' ? parsed.minPrice : null,
@@ -377,6 +389,8 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
       semanticIntent: String(parsed.semanticIntent || query),
       detectedKeywords: Array.isArray(parsed.detectedKeywords) ? parsed.detectedKeywords : [],
     }, query, dynamicMeta)
+    queryParseCache.set(cacheKey, normalized)
+    return normalized
   } catch (err) {
     console.warn('Fallback rule-based query parsing:', err instanceof Error ? err.message : String(err))
     return ruleBasedFallbackParse(query, dynamicMeta)
