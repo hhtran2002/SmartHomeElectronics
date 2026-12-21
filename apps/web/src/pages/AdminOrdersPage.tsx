@@ -7,6 +7,7 @@ import {
 } from '../api'
 import type { AdminOrder, AdminOrderDetail } from '../types'
 import { formatPrice } from '../utils'
+import './AdminOrdersPage.css'
 
 type Props = {
   roles: string[]
@@ -212,22 +213,41 @@ export function AdminOrdersPage({ roles, token }: Props) {
           ) : filteredOrders.length === 0 ? (
             <div className="status-card">Không tìm thấy đơn hàng phù hợp với bộ lọc.</div>
           ) : (
-            paginatedOrders.map((order) => (
-              <button
-                className={`admin-order-row ${detail?.order.orderId === order.orderId ? 'active' : ''}`}
-                key={order.orderId}
-                onClick={() => loadDetail(order.orderId)}
-              >
-                <span>
-                  <strong>{order.orderCode}</strong>
-                  <small>{order.receiverName} · {order.receiverPhone}{order.receiverEmail ? ` · ${order.receiverEmail}` : ''}</small>
-                </span>
-                <span>
-                  <strong>{formatPrice(order.totalAmount)}</strong>
-                  <small>{order.orderStatusName}</small>
-                </span>
-              </button>
-            ))
+            <div className="admin-order-table-scroll">
+              <div className="admin-order-table">
+                <div className="admin-order-table-header">
+                  <span>Mã đơn hàng</span>
+                  <span>Khách hàng</span>
+                  <span className="admin-order-amount">Tổng tiền</span>
+                  <span>Trạng thái</span>
+                </div>
+
+                {paginatedOrders.map((order) => (
+                  <button
+                    className={`admin-order-row ${detail?.order.orderId === order.orderId ? 'active' : ''}`}
+                    key={order.orderId}
+                    onClick={() => loadDetail(order.orderId)}
+                    type="button"
+                    aria-pressed={detail?.order.orderId === order.orderId}
+                  >
+                    <span>
+                      <strong>{order.orderCode}</strong>
+                    </span>
+                    <span>
+                      <strong>{order.receiverName}</strong>
+                      <small>{order.receiverPhone}</small>
+                      {order.receiverEmail && <small>{order.receiverEmail}</small>}
+                    </span>
+                    <span className="admin-order-amount">
+                      <strong>{formatPrice(order.totalAmount)}</strong>
+                    </span>
+                    <span className="admin-order-status">
+                      {order.orderStatusName}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
           {!loading && filteredOrders.length > 0 && (
             <div className="admin-pagination" style={{ display: 'flex', justifyContent: 'center', gap: '10px', marginTop: '16px', alignItems: 'center' }}>

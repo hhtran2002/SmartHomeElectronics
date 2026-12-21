@@ -724,3 +724,75 @@
   .admin-shell .promotion-row,
   .admin-shell .admin-user-row { grid-template-columns: 1fr; }
 }
+
+.admin-shell .admin-products-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.admin-shell .admin-products-list {
+  min-width: 0;
+  overflow-x: auto;
+  grid-template-columns: minmax(1100px, 1fr);
+  border: 1px solid #d8e0dc;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.admin-shell .admin-products-list .admin-product-table-header,
+.admin-shell .admin-products-list .admin-product-row {
+  display: grid;
+  grid-template-columns:
+    2.2fr
+    1.2fr
+    1.2fr
+    1fr
+    1fr
+    0.8fr
+    0.9fr
+    110px;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+}
+
+.admin-shell .admin-product-table-header {
+  background: #e5eee9;
+  color: #203d34;
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 1px solid #c8d6cf;
+}
+
+.admin-shell .admin-products-list .admin-product-row {
+  background: #fff;
+  min-height: 72px;
+  font-size: 12px;
+  color: #26352e;
+  border-bottom: 1px solid #d8e0dc;
+  transition: background 0.2s ease;
+}
+
+.admin-shell .admin-products-list .admin-product-row:hover {
+  background: #e7f3ef;
+}
+
+.admin-shell .admin-products-list .admin-product-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-product-table-header > span:nth-child(n+6),
+.admin-shell .admin-products-list .admin-product-row > div:nth-child(n+6) {
+  text-align: center;
+}
+
+.admin-shell .admin-products-list .row-actions {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}

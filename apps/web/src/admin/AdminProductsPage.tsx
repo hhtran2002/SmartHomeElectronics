@@ -1155,24 +1155,39 @@ export function AdminProductsPage({ brands, categories, roles, token }: Props) {
           ) : filteredProducts.length === 0 ? (
             <div className="status-card">Không tìm thấy sản phẩm phù hợp với bộ lọc.</div>
           ) : (
-            paginatedProducts.map((product) => (
-              <article className="admin-product-row" key={product.productId}>
-                <div>
-                  <strong>{product.productName}</strong>
-                  <small>{product.categoryName} · {product.brandName} · SKU {product.skuCode}</small>
-                </div>
-                <div>
-                  <strong>{formatPrice(product.price ?? product.basePrice)}</strong>
-                  <small>{product.status} · còn {product.availableQuantity}</small>
-                </div>
-                <div className="row-actions">
-                  <button onClick={() => startEdit(product)}>Sửa</button>
-                  <button onClick={() => void toggleStatus(product)}>
-                    {product.status === 'Active' ? 'Ẩn' : 'Bật'}
-                  </button>
-                </div>
-              </article>
-            ))
+            <>
+              <div className="admin-product-table-header">
+                <span>Tên sản phẩm</span>
+                <span>Mã SKU</span>
+                <span>Danh mục</span>
+                <span>Thương hiệu</span>
+                <span>Giá bán</span>
+                <span>Khả dụng</span>
+                <span>Trạng thái</span>
+                <span>Thao tác</span>
+              </div>
+
+              {paginatedProducts.map((product) => (
+                <article className="admin-product-row" key={product.productId}>
+                  <div><strong>{product.productName}</strong></div>
+                  <div>{product.skuCode || '—'}</div>
+                  <div>{product.categoryName}</div>
+                  <div>{product.brandName}</div>
+                  <div><strong>{formatPrice(product.price ?? product.basePrice)}</strong></div>
+                  <div>{product.availableQuantity}</div>
+                  <div>
+                    {product.status === 'Active' ? 'Đang hiển thị'
+                      : product.status === 'Inactive' ? 'Đang ẩn' : product.status}
+                  </div>
+                  <div className="row-actions">
+                    <button type="button" onClick={() => startEdit(product)}>Sửa</button>
+                    <button type="button" onClick={() => void toggleStatus(product)}>
+                      {product.status === 'Active' ? 'Ẩn' : 'Bật'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </>
           )}
           {!loading && filteredProducts.length > 0 && (
             <div className="admin-pagination">

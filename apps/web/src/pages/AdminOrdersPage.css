@@ -1,0 +1,65 @@
+
+.admin-shell .admin-orders-list {
+  min-width: 0;
+}
+
+.admin-shell .admin-order-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--admin-line, #d8e0dc);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.admin-shell .admin-order-table {
+  min-width: 680px;
+}
+
+.admin-shell .admin-order-table .admin-order-table-header,
+.admin-shell .admin-order-table .admin-order-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 20px;
+  padding: 14px 20px;
+  text-align: left;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-shell .admin-order-table .admin-order-table-header {
+  background: #e5eee9;
+  color: var(--admin-ink, #203d34);
+  font-size: 13px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--admin-line, #d8e0dc);
+}
+
+.admin-shell .admin-order-table .admin-order-row {
+  width: 100%;
+  min-height: 75px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.admin-shell .admin-order-table .admin-order-row:last-child {
+  border-bottom: 0;
+}
+
+.admin-shell .admin-order-table .admin-order-row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.admin-shell .admin-order-table .admin-order-amount {
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-shell .admin-order-table .admin-order-status {
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--admin-ink, #203d34);
+}
