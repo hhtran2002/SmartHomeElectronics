@@ -195,7 +195,7 @@ export function AdminSettingsPage({ roles, token }: Props) {
                 cursor: saving ? 'not-allowed' : 'pointer',
               }}
             >
-              {saving ? 'Đang lưu cấu hình...' : '💾 Lưu tham số hệ thống'}
+              {saving ? 'Đang lưu cấu hình...' : 'Lưu tham số hệ thống'}
             </button>
           </div>
         </section>

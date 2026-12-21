@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import './AdminTheme.css'
 import {
   getAdminReports,
   getCustomerSalesReport,
@@ -11,10 +12,50 @@ import {
 } from '../api'
 import type { AdminReports, CustomerSalesReport, ReportCustomerSummary } from '../types'
 import { formatPrice } from '../utils'
-
 type Props = { roles: string[]; token: string }
-type ReportMode = 'time' | 'customer' | 'product' | 'order-status' | 'inventory' | 'profit' | 'ai-eval'
 
+type ReportRow = {
+  key: string | number
+  cells: ReactNode[]
+  detail?: ReactNode
+  toggle?: () => void
+}
+
+function ReportTable({ labels, numeric, rows, empty }: {
+  labels: string[]
+  numeric: number[]
+  rows: ReportRow[]
+  empty: string
+}) {
+  if (!rows.length) return <p className="form-hint">{empty}</p>
+  const align = (i: number) => numeric.includes(i) ? 'rp-number' : undefined
+  return (
+    <div className="rp-scroll">
+      <table className="rp-table">
+        <thead><tr>{labels.map((label, i) => (
+          <th scope="col" className={align(i)} key={label}>{label}</th>
+        ))}</tr></thead>
+        <tbody>{rows.map(({ key, cells, detail, toggle }) => (
+          <Fragment key={key}>
+            <tr className={toggle ? 'rp-toggle' : undefined} onClick={toggle}>
+              {cells.map((cell, i) => (
+                <td key={labels[i]} className={align(i)} data-label={labels[i]}>
+                  {toggle && i === 0 ? (
+                    <button type="button" aria-expanded={Boolean(detail)}>
+                      <span aria-hidden="true">{detail ? '−' : '+'}</span> {cell}
+                    </button>
+                  ) : <span>{cell}</span>}
+                </td>
+              ))}
+            </tr>
+            {detail && <tr><td className="rp-detail" colSpan={labels.length}>{detail}</td></tr>}
+          </Fragment>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+}
+type ReportMode = 'time' | 'customer' | 'product' | 'order-status' | 'inventory' | 'profit' | 'ai-eval'
 type ProfitReportData = {
   summary: {
     totalUnitsSold: number
@@ -40,27 +81,22 @@ type ProfitReportData = {
     soldAt: string | null
   }>
 }
-
 type AiEvaluationData = AiEvaluationReportPayload
-
 function canViewReports(roles: string[]) {
   return roles.includes('OrderAdmin') || roles.includes('SystemAdmin')
 }
-
 function defaultRange() {
   const now = new Date()
   const from = new Date(now)
   from.setDate(from.getDate() - 29)
   return { fromDate: from.toISOString().slice(0, 10), toDate: now.toISOString().slice(0, 10) }
 }
-
 function formatReportDate(value: string) {
   const [year, month, day] = value.split('-').map(Number)
   return new Date(year, month - 1, day).toLocaleDateString('vi-VN', {
     weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
   })
 }
-
 export function AdminReportsPage({ roles, token }: Props) {
   const [mode, setMode] = useState<ReportMode>('time')
   const [filters, setFilters] = useState(defaultRange)
@@ -73,11 +109,9 @@ export function AdminReportsPage({ roles, token }: Props) {
   const [selectedCustomerId, setSelectedCustomerId] = useState(0)
   const [customerReport, setCustomerReport] = useState<CustomerSalesReport | null>(null)
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null)
-
   // Profit / Loss report state
   const [profitReport, setProfitReport] = useState<ProfitReportData | null>(null)
   const [profitSearch, setProfitSearch] = useState('')
-
   // AI Evaluation benchmark state
   const [aiReport, setAiReport] = useState<AiEvaluationData | null>(null)
   const [aiHistory, setAiHistory] = useState<AiEvaluationHistoryItem[]>([])
@@ -86,14 +120,12 @@ export function AdminReportsPage({ roles, token }: Props) {
   const [evalFilterType, setEvalFilterType] = useState<'all' | 'text' | 'image' | 'recommendation'>('all')
   const [repeatedFilterType, setRepeatedFilterType] = useState<'all' | 'text' | 'image' | 'recommendation'>('all')
   const [inventoryStatusFilter, setInventoryStatusFilter] = useState<'all' | 'OutOfStock' | 'LowStock' | 'Healthy'>('all')
-
   const products = useMemo(() => {
     const query = productSearch.trim().toLocaleLowerCase('vi-VN')
     return (reports?.topProducts ?? []).filter((item) => !query
       || item.productName.toLocaleLowerCase('vi-VN').includes(query)
       || item.skuCode.toLocaleLowerCase('vi-VN').includes(query))
   }, [productSearch, reports])
-
   const filteredProfitItems = useMemo(() => {
     if (!profitReport?.items) return []
     const q = profitSearch.trim().toLowerCase()
@@ -105,19 +137,16 @@ export function AdminReportsPage({ roles, token }: Props) {
       || (item.orderCode && item.orderCode.toLowerCase().includes(q))
     )
   }, [profitReport, profitSearch])
-
   const filteredCases = useMemo(() => {
     if (!aiReport?.cases) return []
     if (evalFilterType === 'all') return aiReport.cases
     return aiReport.cases.filter((c) => c.type === evalFilterType)
   }, [aiReport, evalFilterType])
-
   const filteredRepeatedCases = useMemo(() => {
     const list = aiReport?.repeatedBenchmark?.cases ?? []
     if (repeatedFilterType === 'all') return list
     return list.filter((c) => c.type === repeatedFilterType)
   }, [aiReport, repeatedFilterType])
-
   async function loadReports() {
     setLoading(true)
     setError('')
@@ -142,7 +171,6 @@ export function AdminReportsPage({ roles, token }: Props) {
       setError(error instanceof Error ? error.message : 'Không tải được báo cáo.')
     } finally { setLoading(false) }
   }
-
   async function handleRunBenchmark() {
     setEvalRunning(true)
     setError('')
@@ -156,7 +184,6 @@ export function AdminReportsPage({ roles, token }: Props) {
       setEvalRunning(false)
     }
   }
-
   async function findCustomers() {
     setLoading(true)
     setError('')
@@ -172,30 +199,25 @@ export function AdminReportsPage({ roles, token }: Props) {
       setError(error instanceof Error ? error.message : 'Không tìm được khách hàng.')
     } finally { setLoading(false) }
   }
-
   async function loadCustomerDetail(customerId: number) {
     if (!customerId) { setCustomerReport(null); return }
     setExpandedOrderId(null)
     const payload = await getCustomerSalesReport(token, customerId, filters)
     setCustomerReport(payload.data)
   }
-
   useEffect(() => {
     if (!token || !canViewReports(roles)) return
     void loadReports()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roles, token, mode])
-
   useEffect(() => {
     if (mode === 'customer' && customers.length === 0 && token) void findCustomers()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode])
-
   if (!token) return <div className="status-card error">Bạn cần đăng nhập trước khi xem báo cáo.</div>
   if (!canViewReports(roles)) return <div className="status-card error">Tài khoản hiện tại chưa có quyền xem báo cáo.</div>
-
   return (
-    <>
+    <div className="aa-reports">
       <section className="section-heading">
         <div>
           <span className="eyebrow">Báo cáo thống kê & Đánh giá mô hình AI</span>
@@ -203,7 +225,6 @@ export function AdminReportsPage({ roles, token }: Props) {
           <p>Thống kê số liệu doanh số kinh doanh và bảng đánh giá độ chính xác của các mô hình AI theo chuẩn đề cương tốt nghiệp.</p>
         </div>
       </section>
-
       <nav className="report-mode-tabs" aria-label="Chọn loại báo cáo">
         <button className={mode === 'time' ? 'active' : ''} onClick={() => setMode('time')}>Theo thời gian</button>
         <button className={mode === 'customer' ? 'active' : ''} onClick={() => setMode('customer')}>Theo khách hàng</button>
@@ -213,7 +234,6 @@ export function AdminReportsPage({ roles, token }: Props) {
         <button className={mode === 'profit' ? 'active' : ''} onClick={() => setMode('profit')}>Lợi nhuận (Lãi / Lỗ)</button>
         <button className={mode === 'ai-eval' ? 'active' : ''} onClick={() => setMode('ai-eval')}>Đánh giá mô hình AI</button>
       </nav>
-
       {mode !== 'ai-eval' ? (
         <section className="report-filter-card">
           <label>Từ ngày<input type="date" value={filters.fromDate} onChange={(event) => setFilters((current) => ({ ...current, fromDate: event.target.value }))} /></label>
@@ -228,7 +248,7 @@ export function AdminReportsPage({ roles, token }: Props) {
               <strong style={{ color: '#0f172a' }}>{aiReport?.executedAt ? new Date(aiReport.executedAt).toLocaleString('vi-VN') : 'Đang tải hoặc chưa có'}</strong>
             </span>
             <small style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>
-              Hiển thị trực tiếp bản báo cáo đã lưu ổn định (không tự gọi API realtime để tiết kiệm quota).
+              💾 Hiển thị trực tiếp bản báo cáo đã lưu ổn định (không tự gọi API realtime để tiết kiệm quota).
             </small>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -268,17 +288,15 @@ export function AdminReportsPage({ roles, token }: Props) {
           </div>
         </section>
       )}
-
       {error && <div className="status-card error">{error}</div>}
       {loading && (mode === 'ai-eval' ? !aiReport : !reports) && <div className="status-card">Đang tải dữ liệu báo cáo...</div>}
-
       {reports && mode === 'time' && (
         <>
           <section className="admin-metrics report-metrics">
             <div><span>Tổng đơn</span><strong>{reports.summary.totalOrders}</strong></div>
-            <div><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
-            <div><span>Giá trị đã thanh toán</span><strong>{formatPrice(reports.summary.paidRevenue)}</strong></div>
-            <div><span>TB đơn chưa hủy</span><strong>{formatPrice(reports.summary.averageOrderValue)}</strong></div>
+            <div className="rp-money"><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
+            <div className="rp-money"><span>Giá trị đã thanh toán</span><strong>{formatPrice(reports.summary.paidRevenue)}</strong></div>
+            <div className="rp-money"><span>TB đơn chưa hủy</span><strong>{formatPrice(reports.summary.averageOrderValue)}</strong></div>
             <div><span>Đơn hủy</span><strong>{reports.summary.cancelledOrders}</strong></div>
           </section>
           <section className="admin-panel-card">
@@ -287,35 +305,27 @@ export function AdminReportsPage({ roles, token }: Props) {
               <p><strong>Giá trị đơn chưa hủy</strong><span>Tổng tiền của các đơn được tạo trong ngày và chưa bị hủy, bao gồm phí vận chuyển; có thể gồm đơn chưa thanh toán nên không phải doanh thu thực nhận.</span></p>
               <p><strong>Tiền hàng đã xuất kho</strong><span>Tiền hàng sau giảm giá, không gồm phí vận chuyển, của các đơn tạo trong ngày đang giao hoặc đã hoàn thành.</span></p>
             </div>
-            <div className="report-time-table">
-              <div className="report-time-header" aria-hidden="true">
-                <span>Ngày ghi nhận</span><span>Số đơn</span><span>Giá trị đơn chưa hủy</span><span>Tiền hàng đã xuất kho</span>
-              </div>
-              {reports.salesByDay.length === 0 ? <p className="form-hint">Chưa có đơn trong khoảng ngày này.</p> : reports.salesByDay.map((row) => (
-                <div className="report-time-row" key={row.reportDate}>
-                  <strong>{formatReportDate(row.reportDate)}</strong>
-                  <span><small>Số đơn</small>{row.orderCount} đơn</span>
-                  <span><small>Giá trị đơn chưa hủy</small>{formatPrice(row.revenue)}</span>
-                  <span><small>Tiền hàng đã xuất kho</small>{formatPrice(row.fulfilledRevenue)}</span>
-                </div>
-              ))}
-            </div>
+            <ReportTable labels={['Ngày ghi nhận', 'Số đơn', 'Giá trị đơn chưa hủy', 'Tiền hàng đã xuất kho']}
+              numeric={[1, 2, 3]} empty="Chưa có đơn trong khoảng ngày này."
+              rows={reports.salesByDay.map(row => ({
+                key: row.reportDate, cells: [formatReportDate(row.reportDate), row.orderCount,
+                  formatPrice(row.revenue), formatPrice(row.fulfilledRevenue)]
+              }))} />
           </section>
         </>
       )}
-
       {reports && mode === 'product' && (
         <section className="admin-panel-card">
           <div className="section-heading compact"><div><span className="eyebrow">Theo mặt hàng</span><h3>Số lượng và giá trị đơn theo mặt hàng</h3><p>Giá trị tiền hàng sau khuyến mãi sản phẩm trên các đơn chưa hủy; chưa phân bổ mã giảm giá cấp đơn.</p></div></div>
           <label className="report-search">Tìm mặt hàng<input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Tên sản phẩm hoặc mã SKU" /></label>
-          <div className="report-list">
-            {products.length === 0 ? <p className="form-hint">Không có mặt hàng phù hợp.</p> : products.map((item) => (
-              <div key={`${item.skuId}-${item.skuCode}`}><span><strong>{item.productName}</strong><small>SKU {item.skuCode} · Đã bán {item.quantitySold}</small></span><strong>{formatPrice(item.revenue)}</strong></div>
-            ))}
-          </div>
+          <ReportTable labels={['Tên sản phẩm', 'Mã SKU', 'Số lượng bán', 'Giá trị tiền hàng']}
+            numeric={[2, 3]} empty="Không có mặt hàng phù hợp."
+            rows={products.map(item => ({
+              key: item.skuId + '-' + item.skuCode,
+              cells: [<strong>{item.productName}</strong>, item.skuCode, item.quantitySold, formatPrice(item.revenue)]
+            }))} />
         </section>
       )}
-
       {mode === 'customer' && (
         <>
           <section className="customer-report-picker">
@@ -331,59 +341,52 @@ export function AdminReportsPage({ roles, token }: Props) {
           {customerReport && (
             <>
               <section className="admin-metrics report-metrics customer-metrics">
-                <div><span>Khách hàng</span><strong>{customerReport.customer.customerName}</strong></div>
+                <div className="rp-customer-name">
+                  <span>Họ và tên khách hàng</span>
+                  <strong title={customerReport.customer.customerName}>{customerReport.customer.customerName || 'Chưa cập nhật'}</strong>
+                </div>
                 <div><span>Số đơn đã mua</span><strong>{customerReport.customer.orderCount}</strong></div>
-                <div><span>Tổng giá trị mua</span><strong>{formatPrice(customerReport.customer.totalSpent)}</strong></div>
-                <div><span>Đã thanh toán</span><strong>{formatPrice(customerReport.customer.paidAmount)}</strong></div>
-                <div><span>Trung bình/đơn</span><strong>{formatPrice(customerReport.customer.averageOrderValue)}</strong></div>
+                <div className="rp-money"><span>Tổng giá trị mua</span><strong>{formatPrice(customerReport.customer.totalSpent)}</strong></div>
+                <div className="rp-money"><span>Đã thanh toán</span><strong>{formatPrice(customerReport.customer.paidAmount)}</strong></div>
+                <div className="rp-money"><span>Giá trị trung bình mỗi đơn</span><strong>{formatPrice(customerReport.customer.averageOrderValue)}</strong></div>
               </section>
               <section className="admin-panel-card">
-                <div className="section-heading compact"><div><span className="eyebrow">Chi tiết khách hàng</span><h3>{customerReport.customer.phone || 'Chưa có SĐT'} · {customerReport.customer.email || 'Chưa có email'}</h3></div></div>
-                <div className="report-order-list">
-                  {customerReport.orders.length === 0 ? <p className="form-hint">Khách hàng chưa có đơn trong khoảng thời gian này.</p> : customerReport.orders.map((order) => (
-                    <article className={expandedOrderId === order.orderId ? 'expanded' : ''} key={order.orderId}>
-                      <button
-                        className="report-order-summary"
-                        type="button"
-                        aria-expanded={expandedOrderId === order.orderId}
-                        onClick={() => setExpandedOrderId((current) => current === order.orderId ? null : order.orderId)}
-                      >
-                        <span><strong>{order.orderCode}</strong><small>{new Date(order.createdAt).toLocaleDateString('vi-VN')} · {order.totalQuantity} sản phẩm · {order.orderStatusName} · {order.paymentStatusName}</small></span>
-                        <strong>{formatPrice(order.totalAmount)}</strong>
-                        <span className="report-order-chevron" aria-hidden="true">⌄</span>
-                      </button>
-                      {expandedOrderId === order.orderId && (
-                        <div className="report-order-items">
-                          <div className="report-order-item report-order-item-header" aria-hidden="true">
-                            <span>Mặt hàng</span><span>Đơn giá</span><span>Số lượng</span><span>Thành tiền</span>
-                          </div>
-                          {(order.items ?? []).map((item) => (
-                            <div className="report-order-item" key={item.orderDetailId}>
-                              <span><strong>{item.productName}</strong><small>SKU {item.skuCode}</small></span>
-                              <span data-label="Đơn giá">{formatPrice(item.unitPrice)}</span>
-                              <span data-label="Số lượng">{item.quantity}</span>
-                              <strong data-label="Thành tiền">{formatPrice(item.lineTotal)}</strong>
-                            </div>
-                          ))}
-                          {(order.items ?? []).length === 0 && <p className="form-hint">Đơn hàng chưa có chi tiết mặt hàng.</p>}
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                </div>
+                <dl className="rp-contact" aria-label="Thông tin liên hệ của khách hàng">
+                  <div><dt>Họ và tên khách hàng</dt><dd className="rp-full-name" tabIndex={0} title={customerReport.customer.customerName}>{customerReport.customer.customerName || 'Chưa cập nhật'}</dd></div>
+                  <div><dt>Số điện thoại</dt><dd>{customerReport.customer.phone || 'Chưa cập nhật'}</dd></div>
+                  <div><dt>Địa chỉ email</dt><dd>{customerReport.customer.email || 'Chưa cập nhật'}</dd></div>
+                </dl>
+                <h3 className="rp-history">Lịch sử mua hàng</h3>
+                <ReportTable
+                  labels={['Mã đơn hàng', 'Ngày mua', 'Số sản phẩm', 'Trạng thái đơn hàng', 'Trạng thái thanh toán', 'Tổng tiền đơn hàng']}
+                  numeric={[2, 5]} empty="Khách hàng chưa có đơn trong khoảng thời gian này."
+                  rows={customerReport.orders.map(order => ({
+                    key: order.orderId,
+                    cells: [order.orderCode, new Date(order.createdAt).toLocaleDateString('vi-VN'),
+                      order.totalQuantity, order.orderStatusName, order.paymentStatusName, formatPrice(order.totalAmount)],
+                    toggle: () => setExpandedOrderId(id => id === order.orderId ? null : order.orderId),
+                    detail: expandedOrderId === order.orderId && (
+                      <ReportTable labels={['Mặt hàng', 'Mã SKU', 'Đơn giá', 'Số lượng', 'Thành tiền']}
+                        numeric={[2, 3, 4]} empty="Đơn hàng chưa có chi tiết mặt hàng."
+                        rows={(order.items ?? []).map(item => ({
+                          key: item.orderDetailId,
+                          cells: [item.productName, item.skuCode, formatPrice(item.unitPrice),
+                            item.quantity, formatPrice(item.lineTotal)]
+                        }))} />
+                    )
+                  }))} />
               </section>
             </>
           )}
         </>
       )}
-
       {reports && mode === 'order-status' && (
         <>
           <section className="admin-metrics report-metrics">
             <div><span>Tổng đơn trong kỳ</span><strong>{reports.summary.totalOrders}</strong></div>
             <div><span>Đơn chưa hủy</span><strong>{reports.summary.totalOrders - reports.summary.cancelledOrders}</strong></div>
             <div><span>Đơn đã hủy</span><strong style={{ color: '#dc2626' }}>{reports.summary.cancelledOrders}</strong></div>
-            <div><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
+            <div className="rp-money"><span>Giá trị đơn chưa hủy</span><strong>{formatPrice(reports.summary.grossRevenue)}</strong></div>
           </section>
           <section className="admin-panel-card">
             <div className="section-heading compact">
@@ -395,55 +398,36 @@ export function AdminReportsPage({ roles, token }: Props) {
             {reports.orderStatuses.length === 0 ? (
               <p className="form-hint">Chưa có đơn hàng nào trong khoảng thời gian đã chọn.</p>
             ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '14px' }}>
-                {reports.orderStatuses.map((status) => {
+              <ReportTable labels={['Trạng thái đơn hàng', 'Số đơn', 'Tỷ lệ', 'Tổng giá trị']}
+                numeric={[1, 2, 3]} empty="Chưa có đơn hàng."
+                rows={reports.orderStatuses.map(status => {
                   const pct = reports.summary.totalOrders > 0
-                    ? Math.round((Number(status.orderCount) / Number(reports.summary.totalOrders)) * 100)
-                    : 0
-                  const barColor = status.statusCode === 'Completed'
-                    ? '#16a34a'
-                    : status.statusCode === 'Cancelled'
-                      ? '#dc2626'
-                      : status.statusCode === 'Shipping'
-                        ? '#0284c7'
-                        : '#f59e0b'
-                  return (
-                    <div key={status.statusCode} style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', background: '#f8fafc' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '12px', flexWrap: 'wrap' }}>
-                        <div>
-                          <strong style={{ color: '#0f172a', fontSize: '14px' }}>{status.statusName}</strong>
-                          <small style={{ marginLeft: '8px', color: '#64748b' }}>({status.statusCode})</small>
-                        </div>
-                        <div style={{ display: 'flex', gap: '16px', alignItems: 'center', fontSize: '13px' }}>
-                          <strong>{status.orderCount} đơn ({pct}%)</strong>
-                          {status.totalAmount !== undefined && (
-                            <span style={{ color: '#0369a1', fontWeight: 700 }}>{formatPrice(Number(status.totalAmount))}</span>
-                          )}
-                        </div>
-                      </div>
-                      <div style={{ height: '8px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
-                        <div style={{ height: '100%', width: `${pct}%`, background: barColor, borderRadius: '999px' }} />
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
+                    ? Math.round(100 * status.orderCount / reports.summary.totalOrders) : 0
+                  const color = status.statusCode === 'Completed' ? '#16805b'
+                    : status.statusCode === 'Cancelled' ? '#bf4040'
+                    : status.statusCode === 'Shipping' ? '#0284c7' : '#e99b19'
+                  return { key: status.statusCode, cells: [
+                    <strong>{status.statusName} <small>({status.statusCode})</small></strong>,
+                    status.orderCount,
+                    <span className="rp-share"><span><i style={{ width: pct + '%', background: color }} /></span>{pct}%</span>,
+                    status.totalAmount == null ? '—' : formatPrice(Number(status.totalAmount))
+                  ] }
+                })} />
             )}
           </section>
         </>
       )}
-
       {reports && mode === 'inventory' && (
         <>
           {reports.inventorySummary && (
-            <section className="admin-metrics report-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+            <section className="admin-metrics report-metrics rp-stock">
               <div><span>Tổng mã SKU</span><strong>{reports.inventorySummary.totalSkus}</strong></div>
               <div><span>Tổng tồn thực tế</span><strong>{reports.inventorySummary.totalQuantityOnHand}</strong></div>
               <div><span>Đang giữ cho đơn</span><strong>{reports.inventorySummary.totalQuantityReserved}</strong></div>
               <div><span>Tồn khả dụng</span><strong style={{ color: '#0284c7' }}>{reports.inventorySummary.totalAvailableQuantity}</strong></div>
               <div><span>Cảnh báo tồn thấp</span><strong style={{ color: '#d97706' }}>{reports.inventorySummary.lowStockCount}</strong></div>
               <div><span>Hết hàng</span><strong style={{ color: '#dc2626' }}>{reports.inventorySummary.outOfStockCount}</strong></div>
-              <div><span>Giá trị tồn kho</span><strong style={{ color: '#16715b' }}>{formatPrice(Number(reports.inventorySummary.totalInventoryValue))}</strong></div>
+              <div className="rp-money"><span>Giá trị tồn kho</span><strong style={{ color: '#16715b' }}>{formatPrice(Number(reports.inventorySummary.totalInventoryValue))}</strong></div>
             </section>
           )}
           <section className="admin-panel-card">
@@ -480,7 +464,7 @@ export function AdminReportsPage({ roles, token }: Props) {
               </div>
             </div>
             <div style={{ overflowX: 'auto', marginTop: '14px' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+              <table className="rp-inventory" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0', textAlign: 'left', color: '#475569' }}>
                     <th style={{ padding: '10px 12px' }}>Sản phẩm / Danh mục</th>
@@ -528,19 +512,17 @@ export function AdminReportsPage({ roles, token }: Props) {
           </section>
         </>
       )}
-
       {mode === 'profit' && (
         <>
           {profitReport && (
             <section className="admin-metrics report-metrics">
               <div><span>Tổng máy đã bán</span><strong>{profitReport.summary.totalUnitsSold} chiếc</strong></div>
-              <div><span>Tổng doanh thu</span><strong>{formatPrice(profitReport.summary.totalRevenue)}</strong></div>
-              <div><span>Tổng giá vốn</span><strong>{formatPrice(profitReport.summary.totalCost)}</strong></div>
-              <div><span>Lợi nhuận gộp (Lãi)</span><strong style={{ color: '#16715b' }}>{formatPrice(profitReport.summary.totalGrossProfit)}</strong></div>
+              <div className="rp-money"><span>Tổng doanh thu</span><strong>{formatPrice(profitReport.summary.totalRevenue)}</strong></div>
+              <div className="rp-money"><span>Tổng giá vốn</span><strong>{formatPrice(profitReport.summary.totalCost)}</strong></div>
+              <div className="rp-money"><span>Lợi nhuận gộp</span><strong style={{ color: '#16715b' }}>{formatPrice(profitReport.summary.totalGrossProfit)}</strong></div>
               <div><span>Tỷ suất lợi nhuận</span><strong>{profitReport.summary.grossMarginPercentage}%</strong></div>
             </section>
           )}
-
           <section className="admin-panel-card">
             <div className="section-heading compact">
               <div>
@@ -549,7 +531,6 @@ export function AdminReportsPage({ roles, token }: Props) {
                 <p>Giá vốn được ghi nhận đích danh theo mã Serial/S/N tại thời điểm xuất kho đơn hàng.</p>
               </div>
             </div>
-
             <label className="report-search">
               Tìm kiếm
               <input
@@ -558,7 +539,6 @@ export function AdminReportsPage({ roles, token }: Props) {
                 placeholder="Mã Serial (S/N), tên sản phẩm, SKU hoặc mã đơn..."
               />
             </label>
-
             <div style={{ overflowX: 'auto', marginTop: '16px' }}>
               <table className="admin-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
@@ -569,7 +549,7 @@ export function AdminReportsPage({ roles, token }: Props) {
                     <th style={{ padding: '10px 12px' }}>Đơn hàng</th>
                     <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá vốn</th>
                     <th style={{ padding: '10px 12px', textAlign: 'right' }}>Giá bán</th>
-                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Tiền lãi (Lãi/Lỗ)</th>
+                    <th style={{ padding: '10px 12px', textAlign: 'right' }}>Lãi / Lỗ</th>
                     <th style={{ padding: '10px 12px', textAlign: 'right' }}>Tỷ suất</th>
                     <th style={{ padding: '10px 12px' }}>Ngày bán</th>
                   </tr>
@@ -643,7 +623,6 @@ export function AdminReportsPage({ roles, token }: Props) {
           </section>
         </>
       )}
-
       {aiReport && mode === 'ai-eval' && (
         <>
           <section className="admin-panel-card" style={{ background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
@@ -665,7 +644,6 @@ export function AdminReportsPage({ roles, token }: Props) {
               </div>
             </div>
           </section>
-
           {aiReport.modelCard && (
             <section className="admin-panel-card" style={{ background: '#ffffff', border: '1px solid #cbd5e1', marginBottom: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
@@ -679,7 +657,6 @@ export function AdminReportsPage({ roles, token }: Props) {
                   </span>
                 )}
               </div>
-
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', fontSize: '12px' }}>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
                   <span style={{ color: '#64748b', display: 'block' }}>LLM Chính (Phân tích &amp; Tư vấn)</span>
@@ -722,7 +699,6 @@ export function AdminReportsPage({ roles, token }: Props) {
                   </div>
                 )}
               </div>
-
               {aiHistory.length > 0 && (
                 <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid #f1f5f9', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', fontSize: '11px', color: '#64748b' }}>
                   <strong>Lịch sử báo cáo đã lưu:</strong>
@@ -735,7 +711,6 @@ export function AdminReportsPage({ roles, token }: Props) {
               )}
             </section>
           )}
-
           {aiReport.methodology && (
             <section className="admin-panel-card" style={{ background: '#f0f9ff', border: '1px solid #bae6fd', marginBottom: '16px', fontSize: '12px', color: '#0c4a6e' }}>
               <strong style={{ display: 'block', marginBottom: '6px' }}>🔬 Quy trình đo lường thực nghiệm trực tiếp (Không sử dụng dữ liệu giả / fallback đáp án):</strong>
@@ -744,7 +719,6 @@ export function AdminReportsPage({ roles, token }: Props) {
               <div>• <strong>Khuyến nghị:</strong> {aiReport.methodology.recommendation}</div>
             </section>
           )}
-
           <section className="admin-metrics report-metrics" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))' }}>
             <div><span>Overall AI Quality</span><strong style={{ color: '#0284c7' }}>{aiReport.summary.overallScore}%</strong></div>
             <div><span>Text Precision@{aiReport.summary.textSearch.k}</span><strong style={{ color: '#16715b' }}>{aiReport.summary.textSearch.precisionAtK}%</strong></div>
@@ -758,7 +732,6 @@ export function AdminReportsPage({ roles, token }: Props) {
             <div><span>Recs Hit Rate@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.hitRateAtK}%</strong></div>
             <div><span>Recs NDCG@{aiReport.summary.recommendation.k}</span><strong style={{ color: '#f59e0b' }}>{aiReport.summary.recommendation.ndcgAtK}</strong></div>
           </section>
-
           {aiReport.repeatedBenchmark && (
             <section className="admin-panel-card" style={{ marginBottom: '18px' }}>
               <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
@@ -786,35 +759,33 @@ export function AdminReportsPage({ roles, token }: Props) {
                       }}
                     >
                       {t === 'all' ? `Tất cả (${aiReport.repeatedBenchmark!.cases.length})`
-                        : t === 'text' ? `Văn bản (${aiReport.repeatedBenchmark!.byModule.textSearch.scenarios})`
-                        : t === 'image' ? `Hình ảnh (${aiReport.repeatedBenchmark!.byModule.imageSearch.scenarios})`
-                        : `Khuyến nghị (${aiReport.repeatedBenchmark!.byModule.recommendation.scenarios})`}
+                        : t === 'text' ? `🔍 Văn bản (${aiReport.repeatedBenchmark!.byModule.textSearch.scenarios})`
+                        : t === 'image' ? `🖼️ Hình ảnh (${aiReport.repeatedBenchmark!.byModule.imageSearch.scenarios})`
+                        : `✨ Khuyến nghị (${aiReport.repeatedBenchmark!.byModule.recommendation.scenarios})`}
                     </button>
                   ))}
                 </div>
               </div>
-
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginTop: '12px', marginBottom: '14px' }}>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bae6fd', fontSize: '12px' }}>
-                  <strong style={{ color: '#0369a1', display: 'block' }}>Tìm kiếm Văn bản ({aiReport.repeatedBenchmark.byModule.textSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#0369a1', display: 'block' }}>🔍 Tìm kiếm Văn bản ({aiReport.repeatedBenchmark.byModule.textSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.textSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.textSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.consistencyRate}%</strong>
                   </div>
                 </div>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '12px' }}>
-                  <strong style={{ color: '#92400e', display: 'block' }}>Tìm kiếm Hình ảnh ({aiReport.repeatedBenchmark.byModule.imageSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#92400e', display: 'block' }}>🖼️ Tìm kiếm Hình ảnh ({aiReport.repeatedBenchmark.byModule.imageSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.imageSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.imageSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.consistencyRate}%</strong>
                   </div>
                 </div>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#faf5ff', border: '1px solid #e9d5ff', fontSize: '12px' }}>
-                  <strong style={{ color: '#7e22ce', display: 'block' }}>Hệ thống Khuyến nghị ({aiReport.repeatedBenchmark.byModule.recommendation.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#7e22ce', display: 'block' }}>✨ Hệ thống Khuyến nghị ({aiReport.repeatedBenchmark.byModule.recommendation.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.passedExecutions}/{aiReport.repeatedBenchmark.byModule.recommendation.executions}</strong> ({aiReport.repeatedBenchmark.byModule.recommendation.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.consistencyRate}%</strong>
                   </div>
                 </div>
               </div>
-
               <div style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                   <thead>
@@ -893,7 +864,6 @@ export function AdminReportsPage({ roles, token }: Props) {
               </div>
             </section>
           )}
-
           <section className="admin-panel-card">
             <div className="section-heading compact" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
               <div>
@@ -963,11 +933,10 @@ export function AdminReportsPage({ roles, token }: Props) {
                   }}
                   onClick={() => setEvalFilterType('recommendation')}
                 >
-                  Gợi ý tương tự ({aiReport.cases.filter((c) => c.type === 'recommendation').length})
+                  ✨ Gợi ý tương tự ({aiReport.cases.filter((c) => c.type === 'recommendation').length})
                 </button>
               </div>
             </div>
-
             <div style={{ overflowX: 'auto', marginTop: '16px' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
@@ -988,7 +957,6 @@ export function AdminReportsPage({ roles, token }: Props) {
                       c.type === 'text' ? { bg: '#e0f2fe', text: '#0369a1', label: 'Văn bản (Hybrid)' } :
                       c.type === 'image' ? { bg: '#fef3c7', text: '#92400e', label: 'Hình ảnh (Visual)' } :
                       { bg: '#f3e8ff', text: '#7e22ce', label: 'Khuyến nghị (Vector)' }
-
                     return (
                       <tr key={c.id} style={{ borderBottom: '1px solid #f1f5f9' }}>
                         <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>
@@ -1091,7 +1059,6 @@ export function AdminReportsPage({ roles, token }: Props) {
           </section>
         </>
       )}
-    </>
+    </div>
   )
 }
-
