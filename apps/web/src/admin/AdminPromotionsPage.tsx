@@ -47,6 +47,13 @@ function toDateTimeInput(value: string) {
   return local.toISOString().slice(0, 16)
 }
 
+function renderPromoDate(value: string) {
+  const local = toDateTimeInput(value)
+  if (!local) return '—'
+  const [date, clock] = local.split('T')
+  return <time dateTime={local}>{date.split('-').reverse().join('/')}<small>{clock}</small></time>
+}
+
 function defaultDateRange() {
   const now = new Date()
   const end = new Date(now)
@@ -190,7 +197,7 @@ function PromotionForm({
       </label>
 
       <fieldset className="sku-picker">
-        <legend>SKU áp dụng</legend>
+        <legend>Mã sản phẩm áp dụng</legend>
         <div>
           {skuOptions.map((sku) => (
             <label key={sku.skuId}>
@@ -311,7 +318,6 @@ export function AdminPromotionsPage({ roles, token }: Props) {
         <div>
           <span className="eyebrow">Khuyến mãi</span>
           <h2>Quản lý giảm giá sản phẩm</h2>
-          <p>Set trước thời gian bắt đầu/kết thúc, chọn SKU áp dụng và hệ thống tự trả về giá sale khi chương trình đang active.</p>
         </div>
         <button onClick={openCreateModal}>+ Tạo giảm giá</button>
       </section>
@@ -332,25 +338,81 @@ export function AdminPromotionsPage({ roles, token }: Props) {
             <div className="status-card">Đang tải khuyến mãi...</div>
           ) : promotions.length === 0 ? (
             <p className="form-hint">Chưa có chương trình giảm giá.</p>
-          ) : promotions.map((promotion) => (
-            <article className="promotion-row" key={promotion.promotionId}>
-              <div>
-                <strong>{promotion.promotionName}</strong>
-                <small>{describeDiscount(promotion)} · {promotion.skuCount} SKU</small>
-                <small>{promotion.skuCodes || 'Chưa gắn SKU'}</small>
-              </div>
-              <div>
-                <strong>{promotion.status}</strong>
-                <small>{toDateTimeInput(promotion.startAt)} → {toDateTimeInput(promotion.endAt)}</small>
-              </div>
-              <div className="row-actions">
-                <button onClick={() => openEditModal(promotion)}>Sửa</button>
-                <button onClick={() => void toggleStatus(promotion)}>
-                  {promotion.status === 'Active' ? 'Tắt' : 'Bật'}
-                </button>
-              </div>
-            </article>
-          ))}
+          ) : (
+            <div className="aa-promo-scroll" tabIndex={0} role="region" aria-label="Danh sách chương trình giảm giá">
+              <style>{`
+                .admin-shell .promotion-panel, .admin-shell .promotion-panel .promotion-list { min-width: 0; }
+                .admin-shell .promotion-panel .promotion-list { grid-template-columns: minmax(0, 1fr); }
+                .aa-promo-scroll { overflow-x: auto; border: 1px solid var(--admin-line, #d8e0dc); border-radius: 4px; }
+                .aa-promo-scroll table {
+                  width: 100%; min-width: 1050px; table-layout: fixed;
+                  border-collapse: collapse; color: var(--admin-ink, #203d34); font-size: 12px;
+                }
+                .aa-promo-scroll th, .aa-promo-scroll td {
+                  padding: 14px 12px; text-align: left; vertical-align: middle;
+                  line-height: 1.5; overflow-wrap: anywhere;
+                }
+                .aa-promo-scroll thead th { background: #e5eee9; font-size: 13px; font-weight: 700; }
+                .aa-promo-scroll tbody tr { background: white; border-top: 1px solid var(--admin-line, #d8e0dc); }
+                .aa-promo-scroll tbody tr:hover { background: #e7f3ef; }
+                .aa-promo-scroll small { display: block; color: var(--admin-muted, #55635e); font-size: 11px; }
+                .aa-promo-scroll time { font-variant-numeric: tabular-nums; }
+                .aa-promo-scroll tr > :nth-child(n+4) { text-align: center; }
+                .aa-promo-scroll .row-actions { justify-content: center; gap: 8px; white-space: nowrap; }
+                .aa-promo-scroll .promo-switch { font-weight: 600; color: var(--admin-muted, #55635e); }
+                .aa-promo-scroll .promo-switch.enabled { color: #16634f; }
+              `}</style>
+              <table aria-label="Chương trình giảm giá">
+                <colgroup>
+                  <col style={{ width: '21%' }} />
+                  <col style={{ width: '15%' }} />
+                  <col style={{ width: '16%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '12%' }} />
+                  <col style={{ width: '11%' }} />
+                  <col style={{ width: '13%' }} />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Tên chương trình</th>
+                    <th scope="col">Mức ưu đãi</th>
+                    <th scope="col">Mã sản phẩm áp dụng</th>
+                    <th scope="col">Bắt đầu</th>
+                    <th scope="col">Kết thúc</th>
+                    <th scope="col">Trạng thái</th>
+                    <th scope="col">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {promotions.map((promotion) => (
+                    <tr key={promotion.promotionId}>
+                      <th scope="row">{promotion.promotionName}</th>
+                      <td>{describeDiscount(promotion)}</td>
+                      <td>
+                        {promotion.skuCodes || 'Chưa gắn mã sản phẩm'}
+                        <small>{promotion.skuCount} mã sản phẩm</small>
+                      </td>
+                      <td>{renderPromoDate(promotion.startAt)}</td>
+                      <td>{renderPromoDate(promotion.endAt)}</td>
+                      <td>
+                        <span className={promotion.status === 'Active' ? 'promo-switch enabled' : 'promo-switch'}>
+                          {promotion.status === 'Active' ? 'Đang bật' : promotion.status === 'Inactive' ? 'Đã tắt' : promotion.status}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <button type="button" onClick={() => openEditModal(promotion)}>Sửa</button>
+                          <button type="button" onClick={() => void toggleStatus(promotion)}>
+                            {promotion.status === 'Active' ? 'Tắt' : 'Bật'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </section>
 

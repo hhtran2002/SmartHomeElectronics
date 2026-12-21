@@ -796,3 +796,61 @@
   gap: 8px;
   white-space: nowrap;
 }
+
+@media (min-width: 1101px) {
+
+  .admin-shell .admin-review-list-head,
+  .admin-shell .admin-review-list .review-moderation-row {
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1fr)
+      180px
+      130px
+      245px;
+    gap: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  .admin-shell .admin-review-list-head {
+    background: #e5eee9;
+    color: #203d34;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    border-bottom: 1px solid #c8d6cf;
+  }
+
+  .admin-shell .admin-review-list-head > span {
+    padding: 14px;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+  }
+
+  .admin-shell .admin-review-list-head > span:not(:first-child) {
+    border-left: 1px solid #c8d6cf;
+  }
+
+  .admin-shell .admin-review-list-head > span:nth-child(3),
+  .admin-shell .admin-review-list-head > span:nth-child(4) {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .admin-shell .admin-review-status {
+    text-align: center;
+  }
+
+  .admin-shell .admin-review-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    align-content: start;
+  }
+
+  .admin-shell .admin-review-list .review-moderation-row {
+    align-items: stretch;
+  }
+}

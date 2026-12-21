@@ -338,28 +338,73 @@ export function AdminUsersPage({ currentUserId, roles, token }: Props) {
         </div>
 
         {loading ? <p>Đang tải...</p> : (
-          <div className="admin-users-list">
-            {filteredUsers.map((user) => {
-              const profile = user.employeeProfile
-              return (
-                <button className="admin-user-row" key={user.userId} onClick={() => selectUser(user)} type="button">
-                  <div>
+          <div className="staff-table-scroll" tabIndex={0} role="region" aria-label="Danh sách tài khoản">
+            <style>{`
+              .admin-shell .employee-list-panel { min-width: 0; }
+              .employee-list-panel .staff-table-scroll {
+                min-width: 0; max-width: 100%; overflow-x: auto;
+                border: 1px solid var(--admin-line, #d8e0dc); border-radius: 4px;
+              }
+              .staff-table-scroll .staff-table { min-width: 1040px; }
+              .admin-shell .staff-table .staff-head,
+              .admin-shell .staff-table .admin-user-row {
+                display: grid; width: 100%; box-sizing: border-box;
+                grid-template-columns: 1.25fr 1fr 1.65fr 1.1fr 1.1fr 1.15fr 64px;
+                gap: 16px; padding: 14px 16px; align-items: center;
+                text-align: left; font-size: 12px; line-height: 1.5;
+                color: var(--admin-ink, #203d34);
+              }
+              .admin-shell .staff-table .staff-head {
+                background: #e5eee9; font-size: 13px; font-weight: 700;
+                border-bottom: 1px solid var(--admin-line, #d8e0dc);
+              }
+              .admin-shell .staff-table .admin-user-row { min-height: 66px; }
+              .admin-shell .staff-table .admin-user-row:last-child { border-bottom: 0; }
+              .admin-shell .staff-table .admin-user-row:focus-visible { outline: 2px solid #16715e; outline-offset: -2px; }
+              .admin-shell .staff-table .admin-user-row > * {
+                min-width: 0; overflow-wrap: anywhere; grid-column: auto; grid-row: auto;
+              }
+              .admin-shell .staff-table .admin-user-row > :nth-child(n+4),
+              .admin-shell .staff-table .staff-head > :nth-child(n+4) { text-align: center; justify-content: center; }
+              .admin-shell .staff-table .admin-user-roles > span { min-width: 0; font-size: 11px; }
+              .admin-shell .staff-table .user-status { display: inline-block; font-size: 11px; }
+              .admin-shell .staff-table .staff-link { color: #166d5d; font-weight: 700; }
+            `}</style>
+            <div className="staff-table">
+              <div className="staff-head">
+                <span>Họ và tên</span>
+                <span>Mã nhân viên</span>
+                <span>Liên hệ</span>
+                <span>Vai trò</span>
+                <span>Hồ sơ</span>
+                <span>Trạng thái tài khoản</span>
+                <span>Chi tiết</span>
+              </div>
+              {filteredUsers.length === 0 && <p className="status-card">Không có tài khoản phù hợp.</p>}
+              {filteredUsers.map((user) => {
+                const profile = user.employeeProfile
+                const visibleRoles = user.roles.filter((role) => featureFlags.extendedDeliveryWorkflow || role !== 'DeliveryStaff')
+                return (
+                  <button className="admin-user-row" key={user.userId} onClick={() => selectUser(user)} type="button">
                     <strong>{user.fullName} {user.userId === currentUserId ? '(Bạn)' : ''}</strong>
-                    <small>{profile?.employeeCode ?? 'Chưa có mã nhân viên'} · {user.email || user.phone || 'Chưa có liên hệ'}</small>
-                  </div>
-                  <div className="admin-user-roles">
-                    {user.roles.filter((role) => featureFlags.extendedDeliveryWorkflow || role !== 'DeliveryStaff').length
-                      ? user.roles.filter((role) => featureFlags.extendedDeliveryWorkflow || role !== 'DeliveryStaff').map((role) => <span key={role}>{role}</span>)
-                      : <span>Chưa có role hiển thị</span>}
-                    <span className={`approval-status ${(profile?.approvalStatus ?? 'missing').toLowerCase()}`}>
-                      {profile ? approvalLabels[profile.approvalStatus] : 'Chưa có hồ sơ'}
+                    <span>{profile?.employeeCode ?? 'Chưa có mã'}</span>
+                    <span>{user.email || user.phone || 'Chưa có liên hệ'}</span>
+                    <span className="admin-user-roles">
+                      {visibleRoles.length
+                        ? visibleRoles.map((role) => <span key={role}>{role}</span>)
+                        : <span>Không có vai trò hiển thị</span>}
                     </span>
-                  </div>
-                  <span className={`user-status ${user.status.toLowerCase()}`}>{accountStatusLabels[user.status]}</span>
-                  <span className="employee-row-arrow" aria-hidden="true">›</span>
-                </button>
-              )
-            })}
+                    <span className="admin-user-roles">
+                      <span className={`approval-status ${(profile?.approvalStatus ?? 'missing').toLowerCase()}`}>
+                        {profile ? approvalLabels[profile.approvalStatus] : 'Chưa có hồ sơ'}
+                      </span>
+                    </span>
+                    <span><span className={`user-status ${user.status.toLowerCase()}`}>{accountStatusLabels[user.status]}</span></span>
+                    <span className="staff-link">Xem ›</span>
+                  </button>
+                )
+              })}
+            </div>
           </div>
         )}
       </div>

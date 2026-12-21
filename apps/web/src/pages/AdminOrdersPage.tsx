@@ -262,68 +262,119 @@ export function AdminOrdersPage({ roles, token }: Props) {
           )}
         </div>
 
-        <aside className="admin-order-detail">
+        <aside className="admin-order-detail aa-receipt" aria-label="Chi tiết đơn hàng">
+          <style>{`
+            .admin-shell .admin-order-detail.aa-receipt {
+              padding: 0; overflow: hidden; min-width: 0; border: 1px solid #d6e2dd;
+              border-radius: 10px; background: #fff; color: #192e29;
+              font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;
+              font-variant-numeric: tabular-nums;
+            }
+            .aa-receipt .ar-head { padding: 17px 19px; background: #e7f3ee; }
+            .aa-receipt .ar-label { color: #236953; font-weight: 750; font-size: 10px; letter-spacing: .09em; text-transform: uppercase; }
+            .aa-receipt .ar-code { font-size: 20px; font-weight: 750; letter-spacing: -.025em; line-height: 1.3; margin: 4px 0; }
+            .aa-receipt .ar-muted { color: #556b63; font-size: 12px; }
+            .aa-receipt .ar-block { padding: 15px 19px; border-top: 1px solid #e2ebe7; }
+            .aa-receipt .ar-line { display: flex; gap: 6px 14px; justify-content: space-between; align-items: baseline; flex-wrap: wrap; }
+            .aa-receipt .ar-person { margin: 5px 0 3px; font-size: 14px; }
+            .aa-receipt .ar-person a { color: #11674f; font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+            .aa-receipt .ar-note { background: #f6f8f7; padding: 8px 10px; margin-top: 10px; border-left: 3px solid #9bc6b7; white-space: pre-line; }
+            .aa-receipt .ar-pay { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; margin-top: 6px; }
+            .aa-receipt .ar-badge { background: #edf1f4; color: #394955; font-size: 11px; border-radius: 5px; font-weight: 700; padding: 4px 8px; }
+            .aa-receipt .ar-badge[data-state="Pending"] { background: #fff2d9; color: #8a5404; }
+            .aa-receipt .ar-badge[data-state="Success"] { background: #def4e8; color: #116346; }
+            .aa-receipt .ar-badge[data-state="Failed"] { background: #fde7e4; color: #a13228; }
+            .admin-shell .aa-receipt .status-select { margin: 13px 0 0; gap: 5px; font-size: 12px; }
+            .admin-shell .aa-receipt .status-select select { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; font-size: 13px; border: 1px solid #c6d8d0; border-radius: 6px; color: #193b30; background: #fafcfb; }
+            .aa-receipt .ar-item { padding: 10px 0; border-bottom: 1px dashed #dbe6e1; }
+            .aa-receipt .ar-item:last-child { padding-bottom: 0; border: 0; }
+            .aa-receipt .ar-item .ar-line { margin-top: 5px; }
+            .aa-receipt .ar-costs { display: grid; gap: 6px; }
+            .aa-receipt .ar-total { background: #e7f3ee; color: #105c47; padding: 14px 19px; font-size: 14px; font-weight: 700; }
+            .aa-receipt .ar-total strong { font-size: 21px; letter-spacing: -.025em; }
+          `}</style>
           {!detail ? (
             <div className="status-card">Chọn một đơn để xem chi tiết.</div>
           ) : (
             <>
-              <div className="detail-header">
-                <span className="eyebrow">Chi tiết đơn</span>
-                <h3>{detail.order.orderCode}</h3>
-                <p>{detail.order.receiverName} · {detail.order.receiverPhone}</p>
-                <p>{detail.order.shippingAddress}</p>
-                <p>{detail.order.paymentMethodName ?? 'Chưa có phương thức thanh toán'} · {detail.order.paymentStatusName}</p>
+              <div className="ar-head">
+                <div className="ar-label">Chi tiết đơn hàng</div>
+                <h3 className="ar-code">{detail.order.orderCode}</h3>
+                <div className="ar-muted">Ngày đặt · {new Date(detail.order.createdAt).toLocaleString('vi-VN', {
+                  day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+                })}</div>
               </div>
+              <div className="ar-block">
+                <div className="ar-label">Người nhận</div>
+                <div className="ar-line ar-person">
+                  <strong>{detail.order.receiverName}</strong>
+                  <a href={`tel:${detail.order.receiverPhone}`}>{detail.order.receiverPhone}</a>
+                </div>
+                <div>{detail.order.shippingAddress}</div>
+                {detail.order.note?.trim() && <div className="ar-note"><strong>Ghi chú: </strong>{detail.order.note}</div>}
+              </div>
+              <div className="ar-block">
+                <div className="ar-label">Thanh toán</div>
+                <div className="ar-pay">
+                  <span>{detail.order.paymentMethodName || 'Chưa có phương thức'}</span>
+                  <span className="ar-badge" data-state={detail.order.paymentStatusCode}>{detail.order.paymentStatusName}</span>
+                </div>
+                {detail.order.paymentMethodCode === 'BANK_TRANSFER' && detail.order.paymentStatusCode === 'Pending' && (
+                  <label className="status-select">
+                    Trạng thái thanh toán
+                    <select
+                      disabled={updating}
+                      value={detail.order.paymentStatusCode}
+                      onChange={(event) => {
+                        if (event.target.value !== 'Success') return
+                        const transactionCode = window.prompt('Nhập mã giao dịch sau khi đã kiểm tra tiền về tài khoản ngân hàng:')?.trim()
+                        if (transactionCode) void confirmBankPayment(transactionCode)
+                      }}
+                    >
+                      <option value="Pending">{detail.order.paymentStatusName}</option>
+                      <option value="Success">Đã nhận chuyển khoản</option>
+                    </select>
+                  </label>
+                )}
 
-              {detail.order.paymentMethodCode === 'BANK_TRANSFER' && detail.order.paymentStatusCode === 'Pending' && (
                 <label className="status-select">
-                  Trạng thái thanh toán
+                  Trạng thái đơn
                   <select
-                    disabled={updating}
-                    value={detail.order.paymentStatusCode}
-                    onChange={(event) => {
-                      if (event.target.value !== 'Success') return
-                      const transactionCode = window.prompt('Nhập mã giao dịch sau khi đã kiểm tra tiền về tài khoản ngân hàng:')?.trim()
-                      if (transactionCode) void confirmBankPayment(transactionCode)
-                    }}
+                    disabled={updating || detail.availableTransitions.length === 0}
+                    value={detail.order.orderStatusId}
+                    onChange={(event) => void changeStatus(Number(event.target.value))}
                   >
-                    <option value="Pending">{detail.order.paymentStatusName}</option>
-                    <option value="Success">Đã nhận chuyển khoản</option>
+                    <option disabled value={detail.order.orderStatusId}>{detail.order.orderStatusName}</option>
+                    {detail.availableTransitions.map((status) => (
+                      <option disabled={status.code === 'Shipping'} key={status.id} value={status.id}>
+                        {status.name}{status.code === 'Shipping' ? ' — kho xác nhận' : ''}
+                      </option>
+                    ))}
                   </select>
                 </label>
-              )}
-
-              <label className="status-select">
-                Trạng thái đơn
-                <select
-                  disabled={updating || detail.availableTransitions.length === 0}
-                  value={detail.order.orderStatusId}
-                  onChange={(event) => void changeStatus(Number(event.target.value))}
-                >
-                  <option disabled value={detail.order.orderStatusId}>{detail.order.orderStatusName}</option>
-                  {detail.availableTransitions.map((status) => (
-                    <option disabled={status.code === 'Shipping'} key={status.id} value={status.id}>
-                      {status.name}{status.code === 'Shipping' ? ' — kho xác nhận' : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <div className="admin-detail-items">
+              </div>
+              <div className="ar-block">
+                <div className="ar-label">Sản phẩm ({detail.items.length})</div>
                 {detail.items.map((item) => (
-                  <div key={item.orderDetailId}>
-                    <span>{item.productName}</span>
-                    <small>SKU {item.skuCode} · SL {item.quantity}</small>
-                    <strong>{formatPrice(item.lineTotal)}</strong>
+                  <div className="ar-item" key={item.orderDetailId}>
+                    <strong>{item.productName}</strong>
+                    <div className="ar-muted">SKU {item.skuCode}</div>
+                    <div className="ar-line">
+                      <span className="ar-muted">{item.quantity} × {formatPrice(item.unitPrice)}</span>
+                      <strong>{formatPrice(item.lineTotal)}</strong>
+                    </div>
+                    {item.discountAmount > 0 && <div className="ar-muted">Đã giảm {formatPrice(item.discountAmount)} cho dòng này</div>}
                   </div>
                 ))}
               </div>
-
-              <div className="admin-total">
-                <span>Tạm tính</span><strong>{formatPrice(detail.order.subtotalAmount)}</strong>
-                <span>Phí giao hàng</span><strong>{formatPrice(detail.order.shippingFee)}</strong>
-                <span>Tổng</span><strong>{formatPrice(detail.order.totalAmount)}</strong>
+              <div className="ar-block ar-costs">
+                <div className="ar-line"><span>Tạm tính</span><strong>{formatPrice(detail.order.subtotalAmount)}</strong></div>
+                {detail.order.discountAmount > 0 && (
+                  <div className="ar-line"><span>Giảm giá đơn hàng</span><strong>−{formatPrice(detail.order.discountAmount)}</strong></div>
+                )}
+                <div className="ar-line"><span>Phí giao hàng</span><strong>{formatPrice(detail.order.shippingFee)}</strong></div>
               </div>
+              <div className="ar-line ar-total"><span>Tổng tiền</span><strong>{formatPrice(detail.order.totalAmount)}</strong></div>
             </>
           )}
         </aside>
