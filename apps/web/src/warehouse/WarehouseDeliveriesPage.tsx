@@ -34,7 +34,7 @@ export function WarehouseDeliveriesPage({ roles, token }: Props) {
           onClick={() => setActiveTab('ready')}
           style={{ fontSize: '15px', fontWeight: '800', padding: '10px 20px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          📦 Đơn hàng cần bàn giao
+          Đơn hàng cần bàn giao
         </button>
         <button 
           className={activeTab === 'returns' ? 'active' : ''} 
@@ -42,7 +42,7 @@ export function WarehouseDeliveriesPage({ roles, token }: Props) {
           onClick={() => setActiveTab('returns')}
           style={{ fontSize: '15px', fontWeight: '800', padding: '10px 20px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          🔄 Hàng hoàn trả
+          Hàng hoàn trả
         </button>
         <button 
           className={activeTab === 'vehicles' ? 'active' : ''} 
@@ -50,7 +50,7 @@ export function WarehouseDeliveriesPage({ roles, token }: Props) {
           onClick={() => setActiveTab('vehicles')}
           style={{ fontSize: '15px', fontWeight: '800', padding: '10px 20px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
-          🚚 Phương tiện & Shipper
+          Phương tiện & Shipper
         </button>
       </div>}
 

@@ -383,11 +383,11 @@ export function AdminCategoriesPage({ roles, token }: Props) {
   if (!canManage) return <div className="status-card error">Chỉ SystemAdmin mới có quyền quản lý danh mục hệ thống.</div>
 
   const tabItems: Array<{ key: MasterTab; label: string }> = [
-    { key: 'categories', label: '📁 Danh mục SP & Thuộc tính' },
-    { key: 'brands', label: '🏷️ Thương hiệu' },
-    { key: 'warehouses', label: '🏭 Kho hàng' },
-    { key: 'suppliers', label: '🤝 Nhà cung cấp' },
-    { key: 'payment-methods', label: '💳 Phương thức thanh toán' },
+    { key: 'categories', label: 'Danh mục SP & Thuộc tính' },
+    { key: 'brands', label: 'Thương hiệu' },
+    { key: 'warehouses', label: 'Kho hàng' },
+    { key: 'suppliers', label: 'Nhà cung cấp' },
+    { key: 'payment-methods', label: 'Phương thức thanh toán' },
   ]
 
   return (

@@ -142,7 +142,7 @@ export function CartPage({
       {recommendations.length > 0 && (
         <section style={{ marginTop: '36px', padding: '24px', borderRadius: '18px', border: '1px solid #e2e8f0', background: '#ffffff' }}>
           <div style={{ marginBottom: '16px' }}>
-            <span className="eyebrow" style={{ color: '#0284c7', fontWeight: 800 }}>✨ AI Co-Purchase Recommendation</span>
+            <span className="eyebrow" style={{ color: '#0284c7', fontWeight: 800 }}>AI Co-Purchase Recommendation</span>
             <h2 style={{ margin: '4px 0', fontSize: '20px' }}>Có thể bạn muốn mua kèm</h2>
             <p style={{ margin: 0, color: '#64748b', fontSize: '13px' }}>
               Gợi ý dựa trên lịch sử đồng mua (Collaborative Filtering) và sản phẩm bổ trợ cho giỏ hàng hiện tại.

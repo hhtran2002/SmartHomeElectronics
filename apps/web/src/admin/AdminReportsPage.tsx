@@ -211,7 +211,7 @@ export function AdminReportsPage({ roles, token }: Props) {
         <button className={mode === 'order-status' ? 'active' : ''} onClick={() => setMode('order-status')}>Tình trạng đơn hàng</button>
         <button className={mode === 'inventory' ? 'active' : ''} onClick={() => setMode('inventory')}>Tình trạng tồn kho</button>
         <button className={mode === 'profit' ? 'active' : ''} onClick={() => setMode('profit')}>Lợi nhuận (Lãi / Lỗ)</button>
-        <button className={mode === 'ai-eval' ? 'active' : ''} onClick={() => setMode('ai-eval')}>🤖 Đánh giá mô hình AI</button>
+        <button className={mode === 'ai-eval' ? 'active' : ''} onClick={() => setMode('ai-eval')}>Đánh giá mô hình AI</button>
       </nav>
 
       {mode !== 'ai-eval' ? (
@@ -228,7 +228,7 @@ export function AdminReportsPage({ roles, token }: Props) {
               <strong style={{ color: '#0f172a' }}>{aiReport?.executedAt ? new Date(aiReport.executedAt).toLocaleString('vi-VN') : 'Đang tải hoặc chưa có'}</strong>
             </span>
             <small style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>
-              💾 Hiển thị trực tiếp bản báo cáo đã lưu ổn định (không tự gọi API realtime để tiết kiệm quota).
+              Hiển thị trực tiếp bản báo cáo đã lưu ổn định (không tự gọi API realtime để tiết kiệm quota).
             </small>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -263,7 +263,7 @@ export function AdminReportsPage({ roles, token }: Props) {
                 boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
               }}
             >
-              {evalRunning ? `🔄 Đang chạy kiểm thử lặp ${repeatCountInput} lần...` : '▶️ Chạy kiểm thử & Lưu báo cáo mới'}
+              {evalRunning ? `Đang chạy kiểm thử lặp ${repeatCountInput} lần...` : 'Chạy kiểm thử & Lưu báo cáo mới'}
             </button>
           </div>
         </section>
@@ -786,9 +786,9 @@ export function AdminReportsPage({ roles, token }: Props) {
                       }}
                     >
                       {t === 'all' ? `Tất cả (${aiReport.repeatedBenchmark!.cases.length})`
-                        : t === 'text' ? `🔍 Văn bản (${aiReport.repeatedBenchmark!.byModule.textSearch.scenarios})`
-                        : t === 'image' ? `🖼️ Hình ảnh (${aiReport.repeatedBenchmark!.byModule.imageSearch.scenarios})`
-                        : `✨ Khuyến nghị (${aiReport.repeatedBenchmark!.byModule.recommendation.scenarios})`}
+                        : t === 'text' ? `Văn bản (${aiReport.repeatedBenchmark!.byModule.textSearch.scenarios})`
+                        : t === 'image' ? `Hình ảnh (${aiReport.repeatedBenchmark!.byModule.imageSearch.scenarios})`
+                        : `Khuyến nghị (${aiReport.repeatedBenchmark!.byModule.recommendation.scenarios})`}
                     </button>
                   ))}
                 </div>
@@ -796,19 +796,19 @@ export function AdminReportsPage({ roles, token }: Props) {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', marginTop: '12px', marginBottom: '14px' }}>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#f0f9ff', border: '1px solid #bae6fd', fontSize: '12px' }}>
-                  <strong style={{ color: '#0369a1', display: 'block' }}>🔍 Tìm kiếm Văn bản ({aiReport.repeatedBenchmark.byModule.textSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#0369a1', display: 'block' }}>Tìm kiếm Văn bản ({aiReport.repeatedBenchmark.byModule.textSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.textSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.textSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.textSearch.consistencyRate}%</strong>
                   </div>
                 </div>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fde68a', fontSize: '12px' }}>
-                  <strong style={{ color: '#92400e', display: 'block' }}>🖼️ Tìm kiếm Hình ảnh ({aiReport.repeatedBenchmark.byModule.imageSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#92400e', display: 'block' }}>Tìm kiếm Hình ảnh ({aiReport.repeatedBenchmark.byModule.imageSearch.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.passedExecutions}/{aiReport.repeatedBenchmark.byModule.imageSearch.executions}</strong> ({aiReport.repeatedBenchmark.byModule.imageSearch.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.imageSearch.consistencyRate}%</strong>
                   </div>
                 </div>
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#faf5ff', border: '1px solid #e9d5ff', fontSize: '12px' }}>
-                  <strong style={{ color: '#7e22ce', display: 'block' }}>✨ Hệ thống Khuyến nghị ({aiReport.repeatedBenchmark.byModule.recommendation.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
+                  <strong style={{ color: '#7e22ce', display: 'block' }}>Hệ thống Khuyến nghị ({aiReport.repeatedBenchmark.byModule.recommendation.scenarios} kịch bản × {aiReport.repeatedBenchmark.repeatCount} lần)</strong>
                   <div style={{ marginTop: '4px', color: '#0f172a' }}>
                     Đạt: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.passedExecutions}/{aiReport.repeatedBenchmark.byModule.recommendation.executions}</strong> ({aiReport.repeatedBenchmark.byModule.recommendation.passRate}%) · Nhất quán: <strong>{aiReport.repeatedBenchmark.byModule.recommendation.consistencyRate}%</strong>
                   </div>
@@ -963,7 +963,7 @@ export function AdminReportsPage({ roles, token }: Props) {
                   }}
                   onClick={() => setEvalFilterType('recommendation')}
                 >
-                  ✨ Gợi ý tương tự ({aiReport.cases.filter((c) => c.type === 'recommendation').length})
+                  Gợi ý tương tự ({aiReport.cases.filter((c) => c.type === 'recommendation').length})
                 </button>
               </div>
             </div>

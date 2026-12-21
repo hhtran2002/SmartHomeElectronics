@@ -118,7 +118,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
         color: '#166534',
       }}>
         <div>
-          💡 <strong>Báo cáo Lợi nhuận (Lãi / Lỗ):</strong> Đã được tích hợp trực tiếp vào phân hệ Báo cáo chung theo đúng đề cương tốt nghiệp.
+          <strong>Báo cáo Lợi nhuận (Lãi / Lỗ):</strong> Đã được tích hợp trực tiếp vào phân hệ Báo cáo chung theo đúng đề cương tốt nghiệp.
         </div>
         <a
           href="#/admin/reports"
@@ -133,7 +133,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
             whiteSpace: 'nowrap',
           }}
         >
-          📊 Xem báo cáo tài chính →
+          Xem báo cáo tài chính →
         </a>
       </div>
 
@@ -164,7 +164,7 @@ export function AdminSerialsPage({ roles, token }: Props) {
           </select>
         </label>
         <button disabled={loading} onClick={() => { setPage(1); void loadSerials(1) }}>
-          {loading ? 'Đang tìm...' : '🔍 Tìm kiếm'}
+          {loading ? 'Đang tìm...' : 'Tìm kiếm'}
         </button>
       </section>
 

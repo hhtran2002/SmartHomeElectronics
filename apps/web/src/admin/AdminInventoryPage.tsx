@@ -677,7 +677,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 cursor: 'pointer',
               }}
             >
-              📦 Tồn kho & Nhập/Xuất S/N
+              Tồn kho & Nhập/Xuất S/N
             </button>
           )}
           <button
@@ -694,7 +694,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
               cursor: 'pointer',
             }}
           >
-            📝 Đề xuất nhập hàng {pendingPrCount > 0 ? `(${pendingPrCount})` : ''}
+            Đề xuất nhập hàng {pendingPrCount > 0 ? `(${pendingPrCount})` : ''}
           </button>
           {canManageInventory(roles) && (
             <button
@@ -716,7 +716,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
               onClick={() => setShowHistoryModal(true)}
               type="button"
             >
-              📜 Nhật ký kho
+              Nhật ký kho
             </button>
           )}
         </div>
@@ -748,7 +748,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                 }}
               />
               <small style={{ color: '#64748b', fontSize: '12px' }}>
-                💡 Bấm <strong>Xem S/N</strong> để xổ từng máy vật lý
+                Bấm <strong>Xem S/N</strong> để xổ từng máy vật lý
               </small>
             </div>
 
@@ -851,7 +851,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                       <div style={{ borderTop: '1px solid #e2e8f0', padding: '12px 16px', background: '#f8fafc' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
                           <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-                            📟 Danh sách thiết bị vật lý theo mã S/N — Giá vốn TB: {formatPrice(item.averageUnitCost)}
+                            Danh sách thiết bị vật lý theo mã S/N — Giá vốn TB: {formatPrice(item.averageUnitCost)}
                           </span>
                           <div style={{ display: 'flex', gap: '6px' }}>
                             <button
@@ -1016,7 +1016,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
 
               {mode === 'in' && form.purchaseRequestId > 0 && (
                 <div style={{ padding: '10px 12px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: '12px', color: '#1e40af', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <span>📋 Liên kết phiếu đề xuất <strong>{form.purchaseRequestCode}</strong></span>
+                  <span>Liên kết phiếu đề xuất <strong>{form.purchaseRequestCode}</strong></span>
                   <button
                     type="button"
                     onClick={() => setForm((c) => ({ ...c, purchaseRequestId: 0, purchaseRequestCode: '' }))}
@@ -1171,7 +1171,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                           cursor: 'pointer',
                         }}
                       >
-                        📋 Áp giá máy #1 cho tất cả
+                        Áp giá máy #1 cho tất cả
                       </button>
                       <button
                         type="button"
@@ -1433,7 +1433,7 @@ export function AdminInventoryPage({ roles, token }: Props) {
                               onClick={() => startStockInFromPurchaseRequest(pr)}
                               style={{ padding: '6px 14px', borderRadius: '8px', border: 0, background: '#16a34a', color: '#fff', fontSize: '12px', fontWeight: 700, cursor: 'pointer' }}
                             >
-                              📦 Nhập kho từ phiếu này →
+                              Nhập kho từ phiếu này →
                             </button>
                           )}
                         </div>

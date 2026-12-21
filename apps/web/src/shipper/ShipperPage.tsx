@@ -88,7 +88,7 @@ export function ShipperPage({ roles, token }: Props) {
     setMessage('')
     try {
       await confirmShipperReturnPickup(returnRequestId, token)
-      setMessage('✅ Đã xác nhận thu hồi sản phẩm từ khách & giao về kho thành công!')
+      setMessage('Đã xác nhận thu hồi sản phẩm từ khách & giao về kho thành công!')
       await loadData()
     } catch (actionError) {
       setError(actionError instanceof Error ? actionError.message : 'Không xác nhận được thu hồi.')
@@ -147,7 +147,7 @@ export function ShipperPage({ roles, token }: Props) {
                 onClick={() => void run(shipment.shipmentId, () => completeShipperDelivery(shipment.shipmentId, token), 'Đã nhận đơn giao tại kho.')}
                 type="button"
               >
-                🚚 Nhận đơn xuất kho & Bắt đầu giao
+                Nhận đơn xuất kho & Bắt đầu giao
               </button>
             )}
 
@@ -159,7 +159,7 @@ export function ShipperPage({ roles, token }: Props) {
                   onClick={() => void run(shipment.shipmentId, () => completeShipperDelivery(shipment.shipmentId, token), 'Giao hàng thành công!')}
                   type="button"
                 >
-                  ✅ Xác nhận đã giao thành công
+                  Xác nhận đã giao thành công
                 </button>
 
                 <div style={{ borderTop: '1px solid #cbd5e1', paddingTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -175,7 +175,7 @@ export function ShipperPage({ roles, token }: Props) {
                     onClick={() => void run(shipment.shipmentId, () => failShipperDelivery(shipment.shipmentId, form.reason, token), 'Đã báo giao thất bại.')}
                     type="button"
                   >
-                    ❌ Giao thất bại
+                    Giao thất bại
                   </button>
                 </div>
               </>
@@ -189,7 +189,7 @@ export function ShipperPage({ roles, token }: Props) {
                   onClick={() => void run(shipment.shipmentId, () => retryShipperDelivery(shipment.shipmentId, token), 'Bắt đầu giao lại.')}
                   type="button"
                 >
-                  🔄 Giao lại lần nữa
+                  Giao lại lần nữa
                 </button>
 
                 <input
@@ -210,7 +210,7 @@ export function ShipperPage({ roles, token }: Props) {
                   onClick={() => void run(shipment.shipmentId, () => rescheduleShipperDelivery(shipment.shipmentId, { estimatedDeliveryAt: form.estimatedDeliveryAt, note: form.note }, token), 'Đã hẹn lại lịch giao.')}
                   type="button"
                 >
-                  📅 Hẹn lịch giao lại
+                  Hẹn lịch giao lại
                 </button>
 
                 <button
@@ -219,7 +219,7 @@ export function ShipperPage({ roles, token }: Props) {
                   onClick={() => void run(shipment.shipmentId, () => requestShipperReturn(shipment.shipmentId, 'Shipper yêu cầu trả hàng về kho.', token), 'Đã yêu cầu trả kho.')}
                   type="button"
                 >
-                  📦 Đề nghị trả hàng về kho
+                  Đề nghị trả hàng về kho
                 </button>
               </div>
             )}
@@ -231,7 +231,7 @@ export function ShipperPage({ roles, token }: Props) {
                 onClick={() => void run(shipment.shipmentId, () => retryShipperDelivery(shipment.shipmentId, token), 'Bắt đầu giao đơn hẹn lại.')}
                 type="button"
               >
-                🚚 Bắt đầu giao đơn hẹn
+                Bắt đầu giao đơn hẹn
               </button>
             )}
 
@@ -273,7 +273,7 @@ export function ShipperPage({ roles, token }: Props) {
               onClick={() => setActiveTab('waiting')}
               style={{ fontSize: '14px', fontWeight: '800', padding: '10px 18px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
-              📥 Chờ nhận tại kho ({groups.waiting.length})
+              Chờ nhận tại kho ({groups.waiting.length})
             </button>
             <button 
               className={activeTab === 'active' ? 'active' : ''} 
@@ -281,7 +281,7 @@ export function ShipperPage({ roles, token }: Props) {
               onClick={() => setActiveTab('active')}
               style={{ fontSize: '14px', fontWeight: '800', padding: '10px 18px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
-              🚚 Đang giao ({groups.active.length})
+              Đang giao ({groups.active.length})
             </button>
             <button 
               className={activeTab === 'returns' ? 'active' : ''} 
@@ -289,7 +289,7 @@ export function ShipperPage({ roles, token }: Props) {
               onClick={() => setActiveTab('returns')}
               style={{ fontSize: '14px', fontWeight: '800', padding: '10px 18px', display: 'inline-flex', alignItems: 'center', gap: '6px', background: activeTab === 'returns' ? '#e0f2fe' : undefined, color: '#0284c7' }}
             >
-              🔄 Thu hồi hàng hoàn ({groups.returns.length})
+              Thu hồi hàng hoàn ({groups.returns.length})
             </button>
             <button 
               className={activeTab === 'history' ? 'active' : ''} 
@@ -297,7 +297,7 @@ export function ShipperPage({ roles, token }: Props) {
               onClick={() => setActiveTab('history')}
               style={{ fontSize: '14px', fontWeight: '800', padding: '10px 18px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
-              📜 Lịch sử ({groups.history.length})
+              Lịch sử ({groups.history.length})
             </button>
           </div>
 
@@ -340,10 +340,10 @@ export function ShipperPage({ roles, token }: Props) {
                           <div className="shipper-destination" style={{ padding: 0 }}>
                             <strong style={{ fontSize: '16px' }}>👤 Khách hàng: {ret.customerName}</strong>
                             <a href={`tel:${ret.phone}`} style={{ color: '#0284c7', fontWeight: '800', marginTop: '4px', display: 'block', fontSize: '15px' }}>
-                              📞 Gọi điện: {ret.phone}
+                              Gọi điện: {ret.phone}
                             </a>
                             <p style={{ color: '#334155', margin: '7px 0 0', fontSize: '14px', background: '#fff', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
-                              📍 <strong>Địa chỉ đến lấy hàng:</strong> {ret.shippingAddress}
+                              <strong>Địa chỉ đến lấy hàng:</strong> {ret.shippingAddress}
                             </p>
                           </div>
 
@@ -363,7 +363,7 @@ export function ShipperPage({ roles, token }: Props) {
                         <div style={{ flex: '1 1 260px', display: 'flex', flexDirection: 'column', gap: '12px', justifyContent: 'center' }}>
                           {ret.warehouseConfirmedAt ? (
                             <div style={{ padding: '12px 16px', background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#16a34a', borderRadius: '10px', fontWeight: '700', fontSize: '14px' }}>
-                              ✅ Đã lấy hàng & bàn giao cho kho thành công ({new Date(ret.warehouseConfirmedAt).toLocaleTimeString('vi-VN')})
+                              Đã lấy hàng & bàn giao cho kho thành công ({new Date(ret.warehouseConfirmedAt).toLocaleTimeString('vi-VN')})
                             </div>
                           ) : (
                             <button
@@ -373,7 +373,7 @@ export function ShipperPage({ roles, token }: Props) {
                               onClick={() => void handleConfirmReturnPickup(ret.returnRequestId)}
                               type="button"
                             >
-                              📦 Bấm xác nhận đã lấy hàng lỗi từ khách & giao về kho
+                              Bấm xác nhận đã lấy hàng lỗi từ khách & giao về kho
                             </button>
                           )}
                         </div>

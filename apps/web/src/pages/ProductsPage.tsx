@@ -426,7 +426,7 @@ export function ProductsPage({
             {hybridResult.recommendedProducts && hybridResult.recommendedProducts.length > 0 && (
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed #cbd5e1' }}>
                 <strong style={{ display: 'block', color: '#7c3aed', fontSize: '14px', marginBottom: '10px' }}>
-                  ✨ Gợi ý sản phẩm tương đồng &amp; thay thế phù hợp ({hybridResult.recommendedProducts.length} mẫu)
+                  Gợi ý sản phẩm tương đồng &amp; thay thế phù hợp ({hybridResult.recommendedProducts.length} mẫu)
                 </strong>
                 <div className="catalog-hybrid-grid">
                   {hybridResult.recommendedProducts.map((rec) => (
@@ -445,7 +445,7 @@ export function ProductsPage({
                             background: '#f3e8ff',
                             color: '#7e22ce',
                           }}>
-                            ✨ Khuyến nghị tương đồng
+                            Khuyến nghị tương đồng
                           </span>
                           {rec.similarityScore !== undefined && (
                             <small style={{ fontSize: '10px', color: '#7e22ce', fontWeight: 700 }}>
@@ -635,22 +635,22 @@ export function ProductsPage({
                     <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700 }}>⚡ AI trích xuất:</span>
                     {extractedAttributes.category && (
                       <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
-                        📁 {extractedAttributes.category}
+                        {extractedAttributes.category}
                       </span>
                     )}
                     {extractedAttributes.brand && (
                       <span style={{ background: '#f3e8ff', color: '#7e22ce', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
-                        🏷️ {extractedAttributes.brand}
+                        {extractedAttributes.brand}
                       </span>
                     )}
                     {(extractedAttributes.minPrice || extractedAttributes.maxPrice) && (
                       <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
-                        💰 {extractedAttributes.minPrice ? `${(extractedAttributes.minPrice / 1000000).toFixed(0)}tr` : '0'} - {extractedAttributes.maxPrice ? `${(extractedAttributes.maxPrice / 1000000).toFixed(0)}tr` : '∞'}
+                        {extractedAttributes.minPrice ? `${(extractedAttributes.minPrice / 1000000).toFixed(0)}tr` : '0'} - {extractedAttributes.maxPrice ? `${(extractedAttributes.maxPrice / 1000000).toFixed(0)}tr` : '∞'}
                       </span>
                     )}
                     {extractedAttributes.attributes?.map((attr: { attributeName: string; value: string }, idx: number) => (
                       <span key={idx} style={{ background: '#f1f5f9', color: '#334155', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
-                        ⚙️ {attr.attributeName}: {attr.value}
+                        {attr.attributeName}: {attr.value}
                       </span>
                     ))}
                   </div>
@@ -658,7 +658,7 @@ export function ProductsPage({
                 <div className="ai-results-scroll">
                   {aiIsRecommendation && aiProducts.length > 0 && (
                     <p style={{ margin: '0 0 10px', padding: '8px 12px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '8px', color: '#6b21a8', fontSize: '12px' }}>
-                      ✨ Chưa có đúng mẫu bạn tìm. Đây là các sản phẩm tương đồng gần nhất để bạn tham khảo.
+                      Chưa có đúng mẫu bạn tìm. Đây là các sản phẩm tương đồng gần nhất để bạn tham khảo.
                     </p>
                   )}
                   {aiProducts.length > 0 ? (
