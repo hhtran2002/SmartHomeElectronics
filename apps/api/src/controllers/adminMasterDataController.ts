@@ -1,5 +1,6 @@
 import type { NextFunction, Response } from 'express'
 import type { AuthRequest } from '../auth.js'
+import { invalidateAiCatalogMetaCache } from '../services/aiCatalogMetaService.js'
 import {
   createAdminBrand,
   createAdminSupplier,
@@ -37,6 +38,7 @@ export async function createAdminBrandHandler(req: AuthRequest, res: Response, n
       country: String(req.body.country ?? '').trim() || null,
       description: String(req.body.description ?? '').trim() || null,
     })
+    invalidateAiCatalogMetaCache()
     res.status(201).json({ data })
   } catch (err) {
     if (err instanceof Error) return void res.status(400).json({ message: err.message })
@@ -55,6 +57,7 @@ export async function updateAdminBrandHandler(req: AuthRequest, res: Response, n
       description: String(req.body.description ?? '').trim() || null,
       status: toStatus(req.body.status),
     })
+    invalidateAiCatalogMetaCache()
     res.json({ data })
   } catch (err) {
     if (err instanceof Error) return void res.status(400).json({ message: err.message })

@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 import { getActiveBrands, createBrandService } from '../services/brandService.js'
+import { invalidateAiCatalogMetaCache } from '../services/aiCatalogMetaService.js'
 
 export async function listBrands(_request: Request, response: Response, next: NextFunction) {
   try {
@@ -18,6 +19,7 @@ export async function createBrand(request: Request, response: Response, next: Ne
   }
   try {
     const brandId = await createBrandService(name.trim(), country ? String(country).trim() : null)
+    invalidateAiCatalogMetaCache()
     response.status(201).json({ data: { id: brandId, name: name.trim(), country } })
   } catch (error) {
     next(error)

@@ -217,6 +217,8 @@ export type HybridSearchResponse = {
     brand: string | null
     minPrice: number | null
     maxPrice: number | null
+    onSale?: boolean
+    inStockOnly?: boolean
     attributes: Array<{ attributeName: string; value: string }>
     semanticIntent: string
     detectedKeywords: string[]
@@ -228,7 +230,10 @@ export type HybridSearchResponse = {
     slug: string
     basePrice: number
     price: number | null
+    originalPrice?: number | null
     finalPrice: number | null
+    promotionId?: number | null
+    promotionName?: string | null
     categoryName: string
     brandName: string
     imageUrl: string | null
@@ -244,7 +249,9 @@ export type HybridSearchResponse = {
     slug: string
     basePrice: number
     price: number | null
+    originalPrice?: number | null
     finalPrice: number | null
+    promotionName?: string | null
     categoryName: string
     brandName: string
     imageUrl: string | null

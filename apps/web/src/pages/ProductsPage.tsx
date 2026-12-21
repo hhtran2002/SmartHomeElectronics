@@ -90,6 +90,8 @@ export function ProductsPage({
     brand: string | null
     minPrice: number | null
     maxPrice: number | null
+    onSale?: boolean
+    inStockOnly?: boolean
     attributes: Array<{ attributeName: string; value: string }>
     semanticIntent: string
     detectedKeywords: string[]
@@ -365,6 +367,16 @@ export function ProductsPage({
                       Giá: {hybridResult.extracted.minPrice ? formatPrice(hybridResult.extracted.minPrice) : '0đ'} – {hybridResult.extracted.maxPrice ? formatPrice(hybridResult.extracted.maxPrice) : '∞'}
                     </span>
                   )}
+                  {hybridResult.extracted.onSale && (
+                    <span style={{ background: '#fee2e2', color: '#b91c1c', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      Đang khuyến mãi
+                    </span>
+                  )}
+                  {hybridResult.extracted.inStockOnly && (
+                    <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
+                      Còn hàng
+                    </span>
+                  )}
                   {hybridResult.extracted.attributes.map((a, idx) => (
                     <span key={idx} style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 700 }}>
                       {a.attributeName}: {a.value}
@@ -415,9 +427,21 @@ export function ProductsPage({
                         </small>
                       )}
                     </div>
-                    <strong style={{ marginTop: '8px', color: '#16715b', fontSize: '14px' }}>
-                      {formatPrice(item.finalPrice ?? item.price ?? item.basePrice)}
-                    </strong>
+                    <div style={{ marginTop: '8px' }}>
+                      {item.originalPrice && item.finalPrice && item.finalPrice < item.originalPrice && (
+                        <small style={{ display: 'block', color: '#94a3b8', textDecoration: 'line-through', fontSize: '11px' }}>
+                          {formatPrice(item.originalPrice)}
+                        </small>
+                      )}
+                      <strong style={{ color: '#16715b', fontSize: '14px' }}>
+                        {formatPrice(item.finalPrice ?? item.price ?? item.basePrice)}
+                      </strong>
+                      {item.promotionName && item.originalPrice && item.finalPrice && item.finalPrice < item.originalPrice && (
+                        <small style={{ display: 'block', color: '#b91c1c', fontSize: '11px', fontWeight: 600 }}>
+                          {item.promotionName}
+                        </small>
+                      )}
+                    </div>
                   </article>
                 ))}
               </div>
@@ -462,9 +486,21 @@ export function ProductsPage({
                           {rec.recommendationReason}
                         </small>
                       </div>
-                      <strong style={{ marginTop: '8px', color: '#16715b', fontSize: '14px' }}>
-                        {formatPrice(rec.finalPrice ?? rec.price ?? rec.basePrice)}
-                      </strong>
+                      <div style={{ marginTop: '8px' }}>
+                        {rec.originalPrice && rec.finalPrice && rec.finalPrice < rec.originalPrice && (
+                          <small style={{ display: 'block', color: '#94a3b8', textDecoration: 'line-through', fontSize: '11px' }}>
+                            {formatPrice(rec.originalPrice)}
+                          </small>
+                        )}
+                        <strong style={{ color: '#16715b', fontSize: '14px' }}>
+                          {formatPrice(rec.finalPrice ?? rec.price ?? rec.basePrice)}
+                        </strong>
+                        {rec.promotionName && rec.originalPrice && rec.finalPrice && rec.finalPrice < rec.originalPrice && (
+                          <small style={{ display: 'block', color: '#b91c1c', fontSize: '11px', fontWeight: 600 }}>
+                            {rec.promotionName}
+                          </small>
+                        )}
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -630,7 +666,7 @@ export function ProductsPage({
                   </div>
                   <small>{aiProducts.length ? `${aiProducts.length} kết quả` : 'Kết quả sẽ cập nhật tại đây'}</small>
                 </header>
-                {extractedAttributes && (extractedAttributes.category || extractedAttributes.brand || extractedAttributes.minPrice || extractedAttributes.maxPrice || (extractedAttributes.attributes && extractedAttributes.attributes.length > 0)) && (
+                {extractedAttributes && (extractedAttributes.category || extractedAttributes.brand || extractedAttributes.minPrice || extractedAttributes.maxPrice || extractedAttributes.onSale || extractedAttributes.inStockOnly || (extractedAttributes.attributes && extractedAttributes.attributes.length > 0)) && (
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', padding: '10px 14px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', alignItems: 'center' }}>
                     <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700 }}>⚡ AI trích xuất:</span>
                     {extractedAttributes.category && (
@@ -646,6 +682,16 @@ export function ProductsPage({
                     {(extractedAttributes.minPrice || extractedAttributes.maxPrice) && (
                       <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
                         {extractedAttributes.minPrice ? `${(extractedAttributes.minPrice / 1000000).toFixed(0)}tr` : '0'} - {extractedAttributes.maxPrice ? `${(extractedAttributes.maxPrice / 1000000).toFixed(0)}tr` : '∞'}
+                      </span>
+                    )}
+                    {extractedAttributes.onSale && (
+                      <span style={{ background: '#fee2e2', color: '#b91c1c', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        Đang khuyến mãi
+                      </span>
+                    )}
+                    {extractedAttributes.inStockOnly && (
+                      <span style={{ background: '#ecfdf5', color: '#047857', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: 600 }}>
+                        Còn hàng
                       </span>
                     )}
                     {extractedAttributes.attributes?.map((attr: { attributeName: string; value: string }, idx: number) => (

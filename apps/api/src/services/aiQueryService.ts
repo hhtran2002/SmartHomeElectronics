@@ -1,8 +1,23 @@
 import { GoogleGenAI } from '@google/genai'
 import { getPool, sql } from '../config/database.js'
+import {
+  ACTIVE_PROMOTION_OUTER_APPLY_SQL,
+  BUILTIN_CATEGORY_ALIASES,
+  FINAL_PRICE_CASE_SQL,
+  detectInStockIntent,
+  detectPromotionIntent,
+  extractQuickQueryIntent,
+  invalidateAiCatalogMetaCache,
+  loadDynamicCatalogMeta,
+  normalizeVn,
+  resolveCanonicalCategory,
+  type DynamicCatalogMeta,
+} from './aiCatalogMetaService.js'
 import { runWithChatModelFallback } from './geminiResilience.js'
 import { findCatalogCandidates } from './ragIndexService.js'
 import { getSimilarProducts } from './recommendationService.js'
+
+export { invalidateAiCatalogMetaCache, loadDynamicCatalogMeta, normalizeVn }
 
 function getGeminiClient() {
   const apiKey = process.env.GEMINI_API_KEY?.trim()
@@ -22,6 +37,8 @@ export type ExtractedQueryAttributes = {
   brand: string | null
   minPrice: number | null
   maxPrice: number | null
+  onSale?: boolean
+  inStockOnly?: boolean
   attributes: ExtractedAttribute[]
   semanticIntent: string
   detectedKeywords: string[]
@@ -34,7 +51,9 @@ export type HybridRecommendedProduct = {
   slug: string
   basePrice: number
   price: number | null
+  originalPrice?: number | null
   finalPrice: number | null
+  promotionName?: string | null
   categoryName: string
   brandName: string
   imageUrl: string | null
@@ -52,7 +71,10 @@ export type HybridSearchResult = {
     slug: string
     basePrice: number
     price: number | null
+    originalPrice?: number | null
     finalPrice: number | null
+    promotionId?: number | null
+    promotionName?: string | null
     categoryName: string
     brandName: string
     imageUrl: string | null
@@ -71,6 +93,10 @@ export type HybridRow = {
   description: string
   basePrice: number
   price: number | null
+  originalPrice?: number | null
+  finalPrice?: number | null
+  promotionId?: number | null
+  promotionName?: string | null
   categoryName: string
   brandName: string
   imageUrl: string | null
@@ -84,51 +110,9 @@ export type ProductAttr = {
   valueBoolean: boolean | null
 }
 
-export function normalizeVn(text: string) {
-  return text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .trim()
-}
-
-export function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes {
+export function ruleBasedFallbackParse(query: string, dynamicMeta?: DynamicCatalogMeta): ExtractedQueryAttributes {
   const norm = normalizeVn(query)
-
-  const categoryRules: Array<[RegExp, string]> = [
-    [/\b(tivi|tv|smart tv)\b/, 'Tivi'],
-    [/\bmay giat\b/, 'Máy giặt'],
-    [/\btu lanh\b/, 'Tủ lạnh'],
-    [/\brobot hut bui\b/, 'Robot hút bụi'],
-    [/\bmay loc khong khi\b/, 'Máy lọc không khí'],
-    [/\bnoi chien khong dau|lo chien\b/, 'Nồi chiên không dầu'],
-    [/\bnoi com\b/, 'nồi cơm điện'],
-    [/\bmay say\b/, 'Máy sấy quần áo'],
-    [/\bquat\b/, 'Quạt'],
-  ]
-  const category = categoryRules.find(([re]) => re.test(norm))?.[1] ?? null
-
-  const brandNames = [
-    'Samsung', 'LG', 'Sony', 'TCL', 'Toshiba', 'Panasonic', 'Aqua',
-    'Xiaomi', 'Dreame', 'Ecovacs', 'Philips', 'Sharp', 'Electrolux',
-    'Hitachi', 'Haier', 'Senko', 'Lifan', 'Asia', 'Kangaroo',
-    'Nagakawa', 'Tefal', 'Sunhouse', 'BlueStone',
-  ]
-  const brand = brandNames.find((b) => new RegExp(`\\b${b.toLowerCase()}\\b`).test(norm)) ?? null
-
-  let minPrice: number | null = null
-  let maxPrice: number | null = null
-  const rangeMatch = norm.match(/(?:tu|tam)?\s*(\d+(?:[.,]\d+)?)\s*(?:-|den|toi)\s*(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)/)
-  if (rangeMatch) {
-    minPrice = Number(rangeMatch[1].replace(',', '.')) * 1_000_000
-    maxPrice = Number(rangeMatch[2].replace(',', '.')) * 1_000_000
-  } else {
-    const underMatch = norm.match(/(?:duoi|<=|toi da|khong qua)\s*(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)/)
-    if (underMatch) maxPrice = Number(underMatch[1].replace(',', '.')) * 1_000_000
-    const overMatch = norm.match(/(?:tren|>=|tu)\s*(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)/)
-    if (overMatch) minPrice = Number(overMatch[1].replace(',', '.')) * 1_000_000
-  }
+  const quick = extractQuickQueryIntent(query, dynamicMeta)
 
   const attributes: ExtractedAttribute[] = []
   const inchMatch = norm.match(/(\d{2,3})\s*inch/)
@@ -148,40 +132,24 @@ export function ruleBasedFallbackParse(query: string): ExtractedQueryAttributes 
   if (yearMatch) attributes.push({ attributeName: 'Năm ra mắt', value: yearMatch[1] })
 
   return normalizeExtractedQuery({
-    category,
-    brand,
-    minPrice,
-    maxPrice,
+    category: quick.category,
+    brand: quick.brand,
+    minPrice: quick.minPrice,
+    maxPrice: quick.maxPrice,
+    onSale: quick.onSale,
+    inStockOnly: quick.inStockOnly,
     attributes,
     semanticIntent: query,
     detectedKeywords: norm.split(/\s+/).filter((w) => w.length >= 2).slice(0, 8),
-  }, query)
+  }, query, dynamicMeta)
 }
 
 // ---------------------------------------------------------------------------
 // Chuẩn hóa kết quả phân tích (dùng chung cho LLM và rule-based)
 // ---------------------------------------------------------------------------
 
-const CANONICAL_CATEGORIES: Array<{ name: string; aliases: string[] }> = [
-  { name: 'Tivi', aliases: ['tivi', 'tv', 'smart tv', 'ti vi', 'television'] },
-  { name: 'Máy giặt', aliases: ['may giat'] },
-  { name: 'Tủ lạnh', aliases: ['tu lanh'] },
-  { name: 'Robot hút bụi', aliases: ['robot hut bui', 'robot'] },
-  { name: 'Máy lọc không khí', aliases: ['may loc khong khi', 'may loc'] },
-  { name: 'Nồi chiên không dầu', aliases: ['noi chien khong dau', 'noi chien', 'lo chien'] },
-  { name: 'nồi cơm điện', aliases: ['noi com dien', 'noi com'] },
-  { name: 'Máy sấy quần áo', aliases: ['may say quan ao', 'may say'] },
-  { name: 'Quạt', aliases: ['quat', 'quat dien'] },
-]
-
-function canonicalCategory(category: string | null): string | null {
-  if (!category) return null
-  const norm = normalizeVn(category)
-  if (!norm) return null
-  const exact = CANONICAL_CATEGORIES.find((c) => normalizeVn(c.name) === norm || c.aliases.includes(norm))
-  if (exact) return exact.name
-  const partial = CANONICAL_CATEGORIES.find((c) => c.aliases.some((a) => norm.includes(a)))
-  return partial?.name ?? category.trim()
+function canonicalCategory(category: string | null, dynamicMeta?: DynamicCatalogMeta): string | null {
+  return resolveCanonicalCategory(category, dynamicMeta?.categories)
 }
 
 type HouseholdTier = { maxPeople: number; value: string; preferred: number }
@@ -264,8 +232,12 @@ function attributeNameRelated(a: string, b: string) {
  * Chuẩn hóa kết quả parse: đưa category về tên chuẩn trong DB và quy đổi nhu cầu mơ hồ
  * (vd. "gia đình 5 người") thành thuộc tính kỹ thuật đo được (vd. Kích thước màn hình >=55, ưu tiên 65).
  */
-export function normalizeExtractedQuery(extracted: ExtractedQueryAttributes, query: string): ExtractedQueryAttributes {
-  const category = canonicalCategory(extracted.category)
+export function normalizeExtractedQuery(
+  extracted: ExtractedQueryAttributes,
+  query: string,
+  dynamicMeta?: DynamicCatalogMeta,
+): ExtractedQueryAttributes {
+  const category = canonicalCategory(extracted.category, dynamicMeta)
   let attributes: ExtractedAttribute[] = (extracted.attributes ?? [])
     .filter((a) => a && String(a.attributeName ?? '').trim() && String(a.value ?? '').trim())
     .map((a) => ({
@@ -297,30 +269,48 @@ export function normalizeExtractedQuery(extracted: ExtractedQueryAttributes, que
     brand: extracted.brand ? String(extracted.brand).trim() || null : null,
     minPrice: typeof extracted.minPrice === 'number' && Number.isFinite(extracted.minPrice) ? extracted.minPrice : null,
     maxPrice: typeof extracted.maxPrice === 'number' && Number.isFinite(extracted.maxPrice) ? extracted.maxPrice : null,
+    onSale: Boolean(extracted.onSale) || detectPromotionIntent(query),
+    inStockOnly: Boolean(extracted.inStockOnly) || detectInStockIntent(query),
     attributes,
     semanticIntent: String(extracted.semanticIntent || query),
     detectedKeywords: Array.isArray(extracted.detectedKeywords) ? extracted.detectedKeywords.map(String) : [],
   }
 }
 
-export async function parseNaturalLanguageQuery(query: string): Promise<ExtractedQueryAttributes> {
+export async function parseNaturalLanguageQuery(
+  query: string,
+  preloadedMeta?: DynamicCatalogMeta,
+): Promise<ExtractedQueryAttributes> {
+  const dynamicMeta = preloadedMeta ?? await loadDynamicCatalogMeta()
   const apiKey = process.env.GEMINI_API_KEY?.trim()
-  if (!apiKey) return ruleBasedFallbackParse(query)
+  if (!apiKey) return ruleBasedFallbackParse(query, dynamicMeta)
+
+  const categoryListText = dynamicMeta.categories.map((c) => c.name).join(', ')
+  const brandListText = dynamicMeta.brands.join(', ')
 
   const gemini = getGeminiClient()
   const systemPrompt = `Bạn là chuyên gia phân tích truy vấn mua sắm điện máy gia dụng thông minh (Smart Home Electronics).
-Nhiệm vụ của bạn là phân tích câu hỏi tự nhiên của khách hàng và trích xuất các thuộc tính có cấu trúc (category, brand, khoảng giá VND, và các thông số kỹ thuật).
+Nhiệm vụ của bạn là phân tích câu hỏi tự nhiên của khách hàng và trích xuất các thuộc tính có cấu trúc (category, brand, khoảng giá VND, trạng thái khuyến mãi/tồn kho, và các thông số kỹ thuật).
 
-Các danh mục sản phẩm chính xác trong cửa hàng:
-- Máy giặt, Tủ lạnh, Tivi, Robot hút bụi, Máy lọc không khí, Nồi chiên không dầu, Quạt, nồi cơm điện, Máy sấy quần áo.
+Các danh mục sản phẩm chính xác hiện có trong cửa hàng (nạp động từ CSDL):
+- ${categoryListText}.
 
-Các thương hiệu tiêu biểu:
-- Samsung, LG, Sony, TCL, Toshiba, Panasonic, Aqua, Xiaomi, Dreame, Ecovacs, Philips, Sharp, Electrolux, Hitachi, Haier, Senko, Tefal, Sunhouse, Kangaroo, BlueStone.
+Các thương hiệu hiện có trong cửa hàng:
+- ${brandListText}.
+
+Quy tắc chọn category (rất quan trọng để chống lệch danh mục):
+- Nếu khách hỏi một danh mục có trong danh sách trên, trả ĐÚNG tên danh mục đó.
+- Nếu khách hỏi ĐÍCH DANH một loại sản phẩm KHÔNG có trong danh sách cửa hàng (vd. "máy rửa bát", "điều hòa", "laptop"), VẪN điền đúng tên loại sản phẩm khách hỏi vào trường category (KHÔNG ép sang danh mục khác và KHÔNG để null).
+- Chỉ để category là null khi câu hỏi mang tính mở / nhiều danh mục (vd. "sản phẩm đang giảm giá", "đồ gia dụng dưới 5 triệu", "thiết bị giúp làm sạch bụi trong nhà").
 
 Quy đổi giá nếu khách nói:
 - "10 triệu" -> 10000000
 - "tầm 5 đến 8 củ/triệu" -> minPrice: 5000000, maxPrice: 8000000
 - "dưới 15tr" -> maxPrice: 15000000
+
+Khuyến mãi & tồn kho:
+- onSale = true nếu khách tìm sản phẩm đang giảm giá, khuyến mãi, ưu đãi, sale, giá sốc; ngược lại false.
+- inStockOnly = true nếu khách yêu cầu sản phẩm còn hàng, có sẵn; ngược lại false.
 
 Tên thuộc tính kỹ thuật dùng trong cửa hàng (attributeName phải dùng đúng tên này):
 - Tivi: Kích thước màn hình (inch), Độ phân giải, Công nghệ màn hình, Tần số quét
@@ -346,12 +336,14 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
         responseMimeType: 'application/json',
         responseJsonSchema: {
           type: 'object',
-          required: ['category', 'brand', 'minPrice', 'maxPrice', 'attributes', 'semanticIntent', 'detectedKeywords'],
+          required: ['category', 'brand', 'minPrice', 'maxPrice', 'onSale', 'inStockOnly', 'attributes', 'semanticIntent', 'detectedKeywords'],
           properties: {
             category: { type: 'string', nullable: true },
             brand: { type: 'string', nullable: true },
             minPrice: { type: 'number', nullable: true },
             maxPrice: { type: 'number', nullable: true },
+            onSale: { type: 'boolean' },
+            inStockOnly: { type: 'boolean' },
             attributes: {
               type: 'array',
               items: {
@@ -379,13 +371,15 @@ Chỉ trả về JSON đúng cấu trúc yêu cầu.`
       brand: parsed.brand || null,
       minPrice: typeof parsed.minPrice === 'number' ? parsed.minPrice : null,
       maxPrice: typeof parsed.maxPrice === 'number' ? parsed.maxPrice : null,
+      onSale: Boolean(parsed.onSale),
+      inStockOnly: Boolean(parsed.inStockOnly),
       attributes: Array.isArray(parsed.attributes) ? parsed.attributes : [],
       semanticIntent: String(parsed.semanticIntent || query),
       detectedKeywords: Array.isArray(parsed.detectedKeywords) ? parsed.detectedKeywords : [],
-    }, query)
+    }, query, dynamicMeta)
   } catch (err) {
     console.warn('Fallback rule-based query parsing:', err instanceof Error ? err.message : String(err))
-    return ruleBasedFallbackParse(query)
+    return ruleBasedFallbackParse(query, dynamicMeta)
   }
 }
 
@@ -496,24 +490,39 @@ const KEYWORD_STOPWORDS = new Set([
   'cua', 'mot', 'nhung', 'cac', 'duoi', 'tren', 'tu', 'den', 'tam', 'khoang', 'trieu', 'tr', 'cu', 'khong',
   'qua', 'nha', 'minh', 'san', 'pham', 'muon', 'tot', 'gi', 'voi', 'nen', 'hay', 'thi', 'dung', 'su', 'search',
   'thanh', 'vien', 'em', 'anh', 'chi', 'ban', 'giup', 'goi', 'y', 'tu van',
+  'dang', 'giam', 'khuyen', 'mai', 'uu', 'dai', 'sale', 'con', 'hang', 'san', 'thiet', 'bi',
 ])
 
 export function hasHardFilter(extracted: ExtractedQueryAttributes) {
-  return Boolean(extracted.category || extracted.brand || extracted.minPrice !== null || extracted.maxPrice !== null)
+  return Boolean(
+    extracted.category
+    || extracted.brand
+    || extracted.minPrice !== null
+    || extracted.maxPrice !== null
+    || extracted.onSale
+    || extracted.inStockOnly,
+  )
 }
 
-export function passesHardFilter(row: Pick<HybridRow, 'categoryName' | 'brandName' | 'price' | 'basePrice'>, extracted: ExtractedQueryAttributes) {
+export function passesHardFilter(
+  row: Pick<HybridRow, 'categoryName' | 'brandName' | 'price' | 'finalPrice' | 'basePrice' | 'promotionId' | 'availableQuantity'>,
+  extracted: ExtractedQueryAttributes,
+) {
   if (extracted.category && !normalizeVn(row.categoryName).includes(normalizeVn(extracted.category))) return false
   if (extracted.brand && !normalizeVn(row.brandName).includes(normalizeVn(extracted.brand))) return false
-  const price = row.price ?? row.basePrice
+  const price = row.finalPrice ?? row.price ?? row.basePrice
   if (extracted.minPrice !== null && price < extracted.minPrice) return false
   if (extracted.maxPrice !== null && price > extracted.maxPrice) return false
+  if (extracted.onSale && !row.promotionId) return false
+  if (extracted.inStockOnly && (row.availableQuantity ?? 0) <= 0) return false
   return true
 }
 
 export function buildQueryKeywords(query: string, extracted: ExtractedQueryAttributes) {
   const excluded = new Set<string>()
-  const cat = extracted.category ? CANONICAL_CATEGORIES.find((c) => c.name === extracted.category) : undefined
+  const cat = extracted.category
+    ? BUILTIN_CATEGORY_ALIASES.find((c) => normalizeVn(c.canonical) === normalizeVn(extracted.category!))
+    : undefined
   for (const phrase of [extracted.category ?? '', ...(cat?.aliases ?? [])]) {
     for (const tok of normalizeVn(phrase).split(/\s+/)) excluded.add(tok)
   }
@@ -594,7 +603,10 @@ export function rankHybridCandidates(params: {
     slug: row.slug,
     basePrice: row.basePrice,
     price: row.price,
-    finalPrice: row.price,
+    originalPrice: row.originalPrice ?? row.price,
+    finalPrice: row.finalPrice ?? row.price,
+    promotionId: row.promotionId ?? null,
+    promotionName: row.promotionName ?? null,
     categoryName: row.categoryName,
     brandName: row.brandName,
     imageUrl: row.imageUrl,
@@ -637,13 +649,19 @@ export function rankHybridCandidates(params: {
 // ---------------------------------------------------------------------------
 
 function mapRow(row: any): HybridRow {
+  const price = row.price !== null && row.price !== undefined ? Number(row.price) : null
+  const finalPrice = row.finalPrice !== null && row.finalPrice !== undefined ? Number(row.finalPrice) : price
   return {
     id: Number(row.id),
     name: String(row.name),
     slug: String(row.slug),
     description: String(row.description ?? ''),
     basePrice: Number(row.basePrice),
-    price: row.price !== null && row.price !== undefined ? Number(row.price) : null,
+    price,
+    originalPrice: row.originalPrice !== null && row.originalPrice !== undefined ? Number(row.originalPrice) : price,
+    finalPrice,
+    promotionId: row.promotionId !== null && row.promotionId !== undefined ? Number(row.promotionId) : null,
+    promotionName: row.promotionName ? String(row.promotionName) : null,
     categoryName: String(row.categoryName),
     brandName: String(row.brandName),
     imageUrl: row.imageUrl ? String(row.imageUrl) : null,
@@ -662,6 +680,10 @@ const PRODUCT_SELECT = `
     b.BrandName AS brandName,
     image.ImageUrl AS imageUrl,
     sku.Price AS price,
+    sku.Price AS originalPrice,
+    promotion.PromotionId AS promotionId,
+    promotion.PromotionName AS promotionName,
+    ${FINAL_PRICE_CASE_SQL} AS finalPrice,
     ISNULL(inventory.AvailableQuantity, 0) AS availableQuantity
   FROM dbo.Product p
   INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
@@ -670,8 +692,9 @@ const PRODUCT_SELECT = `
     SELECT TOP (1) pi.ImageUrl FROM dbo.ProductImage pi WHERE pi.ProductId = p.ProductId ORDER BY pi.IsPrimary DESC, pi.SortOrder
   ) image
   OUTER APPLY (
-    SELECT TOP (1) ps.Price FROM dbo.ProductSku ps WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active' ORDER BY ps.Price
+    SELECT TOP (1) ps.SkuId, ps.Price FROM dbo.ProductSku ps WHERE ps.ProductId = p.ProductId AND ps.Status = 'Active' ORDER BY ps.Price, ps.SkuId
   ) sku
+  ${ACTIVE_PROMOTION_OUTER_APPLY_SQL}
   OUTER APPLY (
     SELECT SUM(QuantityOnHand - QuantityReserved) AS AvailableQuantity
     FROM dbo.Inventory i
@@ -726,11 +749,12 @@ export type HybridSearchOptions = {
 }
 
 export async function hybridProductSearch(query: string, limit = 12, options: HybridSearchOptions = {}): Promise<HybridSearchResult> {
+  const dynamicMeta = await loadDynamicCatalogMeta()
   const parse = options.parser === 'rule'
-    ? Promise.resolve(ruleBasedFallbackParse(query))
-    : parseNaturalLanguageQuery(query)
+    ? Promise.resolve(ruleBasedFallbackParse(query, dynamicMeta))
+    : parseNaturalLanguageQuery(query, dynamicMeta)
 
-  // 1. Phân tích truy vấn (LLM) và truy hồi vector (Qdrant) chạy song song.
+  // 1. Phân tích truy vấn (LLM + danh mục động từ DB) và truy hồi vector (Qdrant có ngưỡng cắt) chạy song song.
   const vectorSearch = findCatalogCandidates(query, Math.max(limit * 2, 20))
     .then((candidates) => candidates.map((c) => ({ productId: c.productId, score: c.score })))
     .catch((err) => {
@@ -741,17 +765,21 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
 
   const pool = await getPool()
 
-  // 2. SQL lọc cứng theo danh mục, thương hiệu, giá.
+  // 2. SQL lọc cứng theo danh mục, thương hiệu, giá sau khuyến mãi, trạng thái giảm giá và tồn kho.
   const structuredResult = await pool.request()
     .input('category', sql.NVarChar(150), extracted.category ? `%${extracted.category}%` : null)
     .input('brand', sql.NVarChar(150), extracted.brand ? `%${extracted.brand}%` : null)
     .input('minPrice', sql.Decimal(18, 2), extracted.minPrice)
     .input('maxPrice', sql.Decimal(18, 2), extracted.maxPrice)
+    .input('onSale', sql.Bit, extracted.onSale ? 1 : 0)
+    .input('inStockOnly', sql.Bit, extracted.inStockOnly ? 1 : 0)
     .query(`${PRODUCT_SELECT}
         AND (@category IS NULL OR c.CategoryName LIKE @category)
         AND (@brand IS NULL OR b.BrandName LIKE @brand)
-        AND (@minPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) >= @minPrice)
-        AND (@maxPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) <= @maxPrice)
+        AND (@onSale = 0 OR promotion.PromotionId IS NOT NULL)
+        AND (@inStockOnly = 0 OR ISNULL(inventory.AvailableQuantity, 0) > 0)
+        AND (@minPrice IS NULL OR ISNULL(${FINAL_PRICE_CASE_SQL}, p.BasePrice) >= @minPrice)
+        AND (@maxPrice IS NULL OR ISNULL(${FINAL_PRICE_CASE_SQL}, p.BasePrice) <= @maxPrice)
     `)
   const structuredRows = structuredResult.recordset.map(mapRow)
 
@@ -783,20 +811,26 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
   })
 
   // 5. Tích hợp Hệ thống Khuyến nghị (Similar / Alternative Products):
-  //    Không chỉ tìm chính xác mà còn gợi ý sản phẩm tương đồng (Qdrant Recommend + nới lỏng hãng/giá ±25%).
+  //    Gợi ý sản phẩm tương đồng CÙNG DANH MỤC (khi câu hỏi nhắm tới 1 danh mục cụ thể hoặc kết quả đều thuộc 1 danh mục).
+  //    Khi danh mục chỉ có đúng 1 sản phẩm, KHÔNG kéo sản phẩm từ danh mục khác sang để lấp đầy.
   const recommendedProducts: HybridRecommendedProduct[] = []
   if (options.includeRecommendations !== false) {
     const recLimit = Math.max(1, Math.min(12, options.recommendationLimit ?? 6))
     const seenIds = new Set<number>(products.map((p) => p.id))
 
-    // 5a. Dựa trên Top sản phẩm khớp để gọi Content-based Similar Products trên Qdrant
-    const seedProducts = products.slice(0, 2)
-    const allowedCategories = new Set(
-      (extracted.category ? [extracted.category] : seedProducts.map((p) => p.categoryName)).map((c) => normalizeVn(c)),
+    const matchedCategorySet = new Set(products.map((p) => normalizeVn(p.categoryName)))
+    const allowedCategories = new Set<string>(
+      extracted.category
+        ? [normalizeVn(extracted.category)]
+        : matchedCategorySet.size === 1
+          ? [...matchedCategorySet]
+          : [],
     )
     const sameCategory = (name: string) => allowedCategories.size === 0
       || [...allowedCategories].some((c) => normalizeVn(name).includes(c) || c.includes(normalizeVn(name)))
-    const seedIds = seedProducts.map((p) => p.id)
+
+    // 5a. Dựa trên Top sản phẩm khớp để gọi Content-based Similar Products trên Qdrant (đã siết cùng danh mục)
+    const seedIds = products.slice(0, 2).map((p) => p.id)
     for (const seedId of seedIds) {
       if (recommendedProducts.length >= recLimit) break
       try {
@@ -813,7 +847,9 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
             slug: item.slug,
             basePrice: item.basePrice,
             price: item.price,
+            originalPrice: item.originalPrice ?? item.price,
             finalPrice: item.finalPrice ?? item.price,
+            promotionName: item.promotionName ?? null,
             categoryName: item.categoryName,
             brandName: item.brandName,
             imageUrl: item.imageUrl,
@@ -827,26 +863,36 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
       }
     }
 
-    // 5b. Nếu kết quả khớp ít/rỗng (vd khách lọc hãng/giá quá chặt) -> nới lỏng hãng & khoảng giá ±25% trong cùng danh mục + vector
-    if (recommendedProducts.length < recLimit) {
+    // 5b. Nếu còn chỗ và truy vấn CÓ bộ lọc có thể nới lỏng (danh mục/hãng/giá/sale) -> nới lỏng hãng & giá ±25% NHƯNG giữ cùng danh mục
+    const hasRelaxableFilter = Boolean(
+      extracted.category
+      || extracted.brand
+      || extracted.minPrice !== null
+      || extracted.maxPrice !== null
+      || extracted.onSale,
+    )
+    if (recommendedProducts.length < recLimit && hasRelaxableFilter) {
       const relaxedMin = extracted.minPrice !== null ? Math.floor(extracted.minPrice * 0.75) : null
       const relaxedMax = extracted.maxPrice !== null ? Math.ceil(extracted.maxPrice * 1.25) : null
-      const vectorIds = toSafeIdList(vectorCandidates.map((c) => c.productId).filter((id) => !seenIds.has(id)))
+      const vectorScoreMap = new Map(vectorCandidates.map((c) => [c.productId, c.score]))
 
+      const sqlCategory = extracted.category ?? (matchedCategorySet.size === 1 ? products[0].categoryName : null)
       const relaxedRes = await pool.request()
-        .input('category', sql.NVarChar(150), extracted.category ? `%${extracted.category}%` : null)
+        .input('category', sql.NVarChar(150), sqlCategory ? `%${sqlCategory}%` : null)
         .input('minPrice', sql.Decimal(18, 2), relaxedMin)
         .input('maxPrice', sql.Decimal(18, 2), relaxedMax)
+        .input('onSale', sql.Bit, extracted.onSale && products.length > 0 ? 1 : 0)
         .query(`${PRODUCT_SELECT}
           AND (@category IS NULL OR c.CategoryName LIKE @category)
-          AND (@minPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) >= @minPrice)
-          AND (@maxPrice IS NULL OR ISNULL(sku.Price, p.BasePrice) <= @maxPrice)
+          AND (@onSale = 0 OR promotion.PromotionId IS NOT NULL)
+          AND (@minPrice IS NULL OR ISNULL(${FINAL_PRICE_CASE_SQL}, p.BasePrice) >= @minPrice)
+          AND (@maxPrice IS NULL OR ISNULL(${FINAL_PRICE_CASE_SQL}, p.BasePrice) <= @maxPrice)
         `)
 
-      const vectorScoreMap = new Map(vectorCandidates.map((c) => [c.productId, c.score]))
       const relaxedRows = relaxedRes.recordset
         .map(mapRow)
-        .filter((row) => !seenIds.has(row.id))
+        .filter((row) => !seenIds.has(row.id) && sameCategory(row.categoryName))
+        .filter((row) => allowedCategories.size > 0 || vectorScoreMap.has(row.id) || (extracted.onSale && Boolean(row.promotionId)))
         .sort((a, b) => (vectorScoreMap.get(b.id) ?? 0) - (vectorScoreMap.get(a.id) ?? 0))
 
       for (const row of relaxedRows) {
@@ -860,45 +906,54 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
           slug: row.slug,
           basePrice: row.basePrice,
           price: row.price,
-          finalPrice: row.price,
+          originalPrice: row.originalPrice ?? row.price,
+          finalPrice: row.finalPrice ?? row.price,
+          promotionName: row.promotionName ?? null,
           categoryName: row.categoryName,
           brandName: row.brandName,
           imageUrl: row.imageUrl,
           availableQuantity: row.availableQuantity,
           similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
           recommendationReason: extracted.brand || extracted.maxPrice || extracted.minPrice
-            ? 'Gợi ý thay thế tương đồng (mở rộng hãng / phân khúc giá ±25%)'
-            : 'Gợi ý tương đồng theo ngữ nghĩa Vector',
+            ? 'Gợi ý thay thế cùng danh mục (mở rộng hãng / phân khúc giá ±25%)'
+            : extracted.onSale && row.promotionId
+              ? `Đang áp dụng ưu đãi: ${row.promotionName ?? 'Khuyến mãi'}`
+              : 'Gợi ý tương đồng theo ngữ nghĩa Vector',
         })
       }
 
-      // 5c. Nếu vẫn còn chỗ và có vector candidates ngoài bộ lọc
+      // 5c. Nếu vẫn còn chỗ và có vector candidates điểm cao nằm trong cùng danh mục
+      const vectorIds = toSafeIdList(
+        vectorCandidates
+          .filter((c) => c.score >= 0.52 && !seenIds.has(c.productId))
+          .map((c) => c.productId),
+      )
       if (recommendedProducts.length < recLimit && vectorIds.length > 0) {
-        const remainingIds = vectorIds.filter((id) => !seenIds.has(id)).slice(0, recLimit - recommendedProducts.length)
-        if (remainingIds.length > 0) {
-          const extraVecRes = await pool.request().query(`${PRODUCT_SELECT} AND p.ProductId IN (${remainingIds.join(',')})`)
-          for (const row of extraVecRes.recordset.map(mapRow)) {
-            if (recommendedProducts.length >= recLimit) break
-            if (seenIds.has(row.id)) continue
-            if (!sameCategory(row.categoryName)) continue
-            seenIds.add(row.id)
-            const vScore = vectorScoreMap.get(row.id)
-            recommendedProducts.push({
-              id: row.id,
-              productId: row.id,
-              name: row.name,
-              slug: row.slug,
-              basePrice: row.basePrice,
-              price: row.price,
-              finalPrice: row.price,
-              categoryName: row.categoryName,
-              brandName: row.brandName,
-              imageUrl: row.imageUrl,
-              availableQuantity: row.availableQuantity,
-              similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
-              recommendationReason: 'Gợi ý tương đồng theo ngữ nghĩa tìm kiếm',
-            })
-          }
+        const remainingIds = vectorIds.slice(0, recLimit - recommendedProducts.length)
+        const extraVecRes = await pool.request().query(`${PRODUCT_SELECT} AND p.ProductId IN (${remainingIds.join(',')})`)
+        for (const row of extraVecRes.recordset.map(mapRow)) {
+          if (recommendedProducts.length >= recLimit) break
+          if (seenIds.has(row.id)) continue
+          if (!sameCategory(row.categoryName)) continue
+          seenIds.add(row.id)
+          const vScore = vectorScoreMap.get(row.id)
+          recommendedProducts.push({
+            id: row.id,
+            productId: row.id,
+            name: row.name,
+            slug: row.slug,
+            basePrice: row.basePrice,
+            price: row.price,
+            originalPrice: row.originalPrice ?? row.price,
+            finalPrice: row.finalPrice ?? row.price,
+            promotionName: row.promotionName ?? null,
+            categoryName: row.categoryName,
+            brandName: row.brandName,
+            imageUrl: row.imageUrl,
+            availableQuantity: row.availableQuantity,
+            similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
+            recommendationReason: 'Gợi ý tương đồng theo ngữ nghĩa tìm kiếm',
+          })
         }
       }
     }

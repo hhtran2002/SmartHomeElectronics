@@ -176,6 +176,80 @@ async function runUnitTests() {
     })
     assert.deepEqual(products.map((p) => [p.id, p.matchType]), [[67, 'semantic']])
   })
+
+  await test('Danh mục động từ DB: nhận diện danh mục/hãng mới tạo (VD: Đèn LED / Điện Quang) và không trộn danh mục khác', () => {
+    const dynamicMeta = {
+      categories: [
+        { id: 9, name: 'Tivi', slug: 'tivi' },
+        { id: 15, name: 'Đèn LED', slug: 'den-led' },
+      ],
+      brands: ['Samsung', 'Điện Quang'],
+    }
+    const extracted = ruleBasedFallbackParse('tìm đèn led điện quang', dynamicMeta)
+    assert.equal(extracted.category, 'Đèn LED')
+    assert.equal(extracted.brand, 'Điện Quang')
+
+    const led = row(69, 'Đèn LED', 'Đèn LED Điện Quang 12W', 120_000, 'Điện Quang')
+    const products = rankHybridCandidates({
+      query: 'tìm đèn led điện quang',
+      extracted,
+      structuredRows: [led],
+      vectorOnlyRows: [...tvs, ...others],
+      vectorCandidates: [69, 24, 28, 30].map((productId, i) => ({ productId, score: 0.8 - i * 0.05 })),
+      attrsByProduct: new Map(),
+      limit: 10,
+    })
+    assert.deepEqual(products.map((p) => p.id), [69])
+  })
+
+  await test('Khuyến mãi & giá sau giảm: lọc đúng onSale, inStockOnly và tính maxPrice theo finalPrice', () => {
+    const parsed = ruleBasedFallbackParse('thiết bị đang có ưu đãi tốt và còn hàng dưới 15 triệu')
+    assert.equal(parsed.onSale, true)
+    assert.equal(parsed.inStockOnly, true)
+    assert.equal(parsed.maxPrice, 15_000_000)
+
+    const saleTv: HybridRow = {
+      ...row(101, 'Tivi', 'Tivi Sale 16tr còn 13.5tr', 16_000_000, 'Samsung'),
+      originalPrice: 16_000_000,
+      finalPrice: 13_500_000,
+      promotionId: 9,
+      promotionName: 'Giảm giá đầu năm',
+      availableQuantity: 3,
+    }
+    const outOfStockSaleTv: HybridRow = {
+      ...saleTv,
+      id: 102,
+      slug: 'p-102',
+      availableQuantity: 0,
+    }
+    const normalTv = row(103, 'Tivi', 'Tivi không giảm giá 12tr', 12_000_000, 'Samsung')
+    const products = rankHybridCandidates({
+      query: 'thiết bị đang có ưu đãi tốt và còn hàng dưới 15 triệu',
+      extracted: parsed,
+      structuredRows: [saleTv, outOfStockSaleTv, normalTv],
+      vectorOnlyRows: [],
+      vectorCandidates: [],
+      attrsByProduct: new Map(),
+      limit: 10,
+    })
+    assert.deepEqual(products.map((p) => p.id), [101])
+    assert.equal(products[0].finalPrice, 13_500_000)
+    assert.equal(products[0].promotionName, 'Giảm giá đầu năm')
+  })
+
+  await test('Danh mục không tồn tại trong cửa hàng: không kéo sản phẩm danh mục khác vào', () => {
+    const extracted = extractedOf({ category: 'Máy rửa bát' }, 'máy rửa bát bosch')
+    const products = rankHybridCandidates({
+      query: 'máy rửa bát bosch',
+      extracted,
+      structuredRows: [],
+      vectorOnlyRows: [...tvs, ...others],
+      vectorCandidates: [28, 30, 67].map((productId, i) => ({ productId, score: 0.7 - i * 0.05 })),
+      attrsByProduct: new Map(),
+      limit: 10,
+    })
+    assert.deepEqual(products, [])
+  })
 }
 
 // ---------------------------------------------------------------------------

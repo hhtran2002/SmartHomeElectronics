@@ -2,12 +2,18 @@ import { GoogleGenAI } from '@google/genai'
 import { QdrantClient } from '@qdrant/js-client-rest'
 import sharp from 'sharp'
 import { getPool } from '../config/database.js'
+import {
+  ACTIVE_PROMOTION_OUTER_APPLY_SQL,
+  FINAL_PRICE_CASE_SQL,
+  normalizeVn,
+} from './aiCatalogMetaService.js'
 import { retryGeminiOperation, runWithChatModelFallback } from './geminiResilience.js'
 
 const imageCollectionName = 'product_images'
 const productIdPayloadField = 'productId'
 const vectorSize = 768
 const embeddingModel = 'gemini-embedding-2'
+const IMAGE_FALLBACK_MIN_SCORE = Number(process.env.AI_IMAGE_FALLBACK_MIN_SCORE ?? 0.62)
 const maxCatalogImageBytes = 8 * 1024 * 1024
 const defaultAllowedCatalogImageHosts = [
   'cdn.tgdd.vn',
@@ -50,6 +56,10 @@ type ImageSearchProduct = {
   description: string
   highlights: string
   price: number | null
+  originalPrice: number | null
+  finalPrice: number | null
+  isOnSale: boolean
+  promotionName: string | null
   availableQuantity: number
   warrantyMonths: number
   attributes: string[]
@@ -511,17 +521,21 @@ async function loadImageSearchProducts(candidates: AggregatedCandidate[]): Promi
         ISNULL(p.Description, N'') AS description,
         ISNULL(p.Highlights, N'') AS highlights,
         p.WarrantyMonths AS warrantyMonths,
-        sku.Price AS price,
+        sku.Price AS originalPrice,
+        promotion.PromotionId AS promotionId,
+        promotion.PromotionName AS promotionName,
+        ${FINAL_PRICE_CASE_SQL} AS finalPrice,
         ISNULL(inventory.AvailableQuantity, 0) AS availableQuantity
       FROM dbo.Product p
       INNER JOIN dbo.Category c ON c.CategoryId = p.CategoryId
       INNER JOIN dbo.Brand b ON b.BrandId = p.BrandId
       OUTER APPLY (
-        SELECT TOP (1) Price
+        SELECT TOP (1) SkuId, Price
         FROM dbo.ProductSku
         WHERE ProductId = p.ProductId AND Status = 'Active'
         ORDER BY Price, SkuId
       ) sku
+      ${ACTIVE_PROMOTION_OUTER_APPLY_SQL}
       OUTER APPLY (
         SELECT SUM(i.QuantityOnHand - i.QuantityReserved) AS AvailableQuantity
         FROM dbo.Inventory i
@@ -560,6 +574,9 @@ async function loadImageSearchProducts(candidates: AggregatedCandidate[]): Promi
   const productById = new Map(productsResult.recordset.map((row) => {
     const productId = Number(row.productId)
     const candidate = candidateByProduct.get(productId)
+    const originalPrice = row.originalPrice === null || row.originalPrice === undefined ? null : Number(row.originalPrice)
+    const finalPrice = row.finalPrice === null || row.finalPrice === undefined ? originalPrice : Number(row.finalPrice)
+    const isOnSale = Boolean(row.promotionId) && originalPrice !== null && finalPrice !== null && finalPrice < originalPrice
     return [productId, {
       productId,
       name: String(row.name),
@@ -568,7 +585,11 @@ async function loadImageSearchProducts(candidates: AggregatedCandidate[]): Promi
       category: String(row.category),
       description: String(row.description ?? ''),
       highlights: String(row.highlights ?? ''),
-      price: row.price === null ? null : Number(row.price),
+      price: finalPrice ?? originalPrice,
+      originalPrice,
+      finalPrice,
+      isOnSale,
+      promotionName: row.promotionName ? String(row.promotionName) : null,
       availableQuantity: Number(row.availableQuantity),
       warrantyMonths: Number(row.warrantyMonths),
       attributes: attributes.get(productId) ?? [],
@@ -869,18 +890,31 @@ export async function searchCatalogByImage(input: {
     selectedProducts = [...selectedProducts, ...extras].slice(0, 4)
   }
 
-  // Không có mẫu khớp (no_match): khuyến nghị các sản phẩm gần nhất theo ảnh, cùng danh mục với kết quả giống nhất.
+  // Không có mẫu khớp (no_match): chỉ khuyến nghị sản phẩm cùng danh mục khi độ tương đồng ảnh đạt ngưỡng
+  // và loại sản phẩm quan sát được từ ảnh khớp với danh mục ứng viên (tránh gợi ý sai loại khi ảnh là sản phẩm shop không bán).
   let recommendedProducts: ImageSearchProduct[] = []
   let answer = analysis.answer
   if (selectedProducts.length === 0 && analysis.decision !== 'need_clarification') {
-    const visual = products.filter((product) => product.visualScore > 0)
-    const topCategory = visual[0]?.category
-    recommendedProducts = [
-      ...visual.filter((p) => p.category === topCategory && p.availableQuantity > 0),
-      ...visual.filter((p) => p.category === topCategory && p.availableQuantity <= 0),
-    ].slice(0, 4)
-    if (recommendedProducts.length > 0) {
-      answer = `${answer} Cửa hàng chưa có đúng mẫu này, nhưng có một vài sản phẩm tương đồng bạn có thể tham khảo.`.slice(0, 1_200)
+    const visual = products.filter((product) => product.visualScore >= IMAGE_FALLBACK_MIN_SCORE)
+    const topVisual = visual[0]
+    const topCategory = topVisual?.category
+    const obsCatNorm = normalizeVn(inspection.observed.category)
+    const topCatNorm = normalizeVn(topCategory ?? '')
+    const categoryCompatible = Boolean(
+      topVisual
+      && (
+        (obsCatNorm && topCatNorm && (obsCatNorm.includes(topCatNorm) || topCatNorm.includes(obsCatNorm)))
+        || topVisual.visualScore >= 0.72
+      ),
+    )
+    if (categoryCompatible && topCategory) {
+      recommendedProducts = [
+        ...visual.filter((p) => p.category === topCategory && p.availableQuantity > 0),
+        ...visual.filter((p) => p.category === topCategory && p.availableQuantity <= 0),
+      ].slice(0, 4)
+      if (recommendedProducts.length > 0) {
+        answer = `${answer} Cửa hàng chưa có đúng mẫu này, nhưng có một vài sản phẩm tương đồng cùng danh mục bạn có thể tham khảo.`.slice(0, 1_200)
+      }
     }
   }
 

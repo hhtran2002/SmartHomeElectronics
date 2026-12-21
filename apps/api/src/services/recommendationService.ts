@@ -2,6 +2,7 @@ import { QdrantClient } from '@qdrant/js-client-rest'
 import { getPool, sql } from '../config/database.js'
 
 const collectionName = 'products'
+const SIMILAR_SCORE_THRESHOLD = Number(process.env.AI_SIMILAR_SCORE_THRESHOLD ?? 0.5)
 
 function getQdrantClient(): QdrantClient | null {
   const url = process.env.QDRANT_URL?.trim()
@@ -161,7 +162,8 @@ async function loadProductsByIds(
 }
 
 /**
- * Item-to-Item Content-based Recommendation (Qdrant Cosine Similarity ưu tiên cùng danh mục + SQL price proximity fallback)
+ * Item-to-Item Content-based Recommendation (Qdrant Cosine Similarity cùng danh mục có ngưỡng cắt + SQL price proximity fallback cùng danh mục).
+ * Chỉ trả sản phẩm CÙNG DANH MỤC để tránh gắn nhãn "Sản phẩm tương tự" cho sản phẩm khác loại khi danh mục mới chỉ có 1 sản phẩm.
  */
 export async function getSimilarProducts(rawProductId: number | string, limit = 4): Promise<RecommendedProduct[]> {
   // SQL Server BIGINT arrives as a string; Qdrant point IDs must be numbers.
@@ -192,26 +194,23 @@ export async function getSimilarProducts(rawProductId: number | string, limit = 
       if (exists.exists) {
         const recResults = await qdrant.recommend(collectionName, {
           positive: [productId],
-          limit: Math.max(limit * 4, 16),
+          limit: Math.max(limit * 6, 24),
+          score_threshold: SIMILAR_SCORE_THRESHOLD,
           with_payload: ['productId', 'category'],
         })
 
-        // Ưu tiên các sản phẩm cùng danh mục có Cosine Similarity cao nhất
+        // Chỉ giữ các sản phẩm CÙNG danh mục có Cosine Similarity đạt ngưỡng (không tràn sang danh mục khác)
         const sameCategory = recResults
           .filter((r) => Number(r.id) !== productId && String(r.payload?.category ?? '') === currentCategorySlug)
-        const otherCategory = recResults
-          .filter((r) => Number(r.id) !== productId && String(r.payload?.category ?? '') !== currentCategorySlug)
 
-        for (const item of [...sameCategory, ...otherCategory]) {
+        for (const item of sameCategory) {
           const id = Number(item.id)
           if (rankedIds.length >= limit) break
           if (!metaMap.has(id)) {
             rankedIds.push(id)
             metaMap.set(id, {
               score: item.score,
-              reason: String(item.payload?.category ?? '') === currentCategorySlug
-                ? 'Tương đồng thông số & cùng danh mục'
-                : 'Tương đồng đặc tính sử dụng',
+              reason: 'Tương đồng thông số & cùng danh mục',
             })
           }
         }

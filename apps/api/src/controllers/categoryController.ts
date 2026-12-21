@@ -10,6 +10,7 @@ import {
   updateCategoryService,
 } from '../services/categoryService.js'
 import { createCategoryAttribute } from '../services/adminProductService.js'
+import { invalidateAiCatalogMetaCache } from '../services/aiCatalogMetaService.js'
 
 function slugify(value: string) {
   return value
@@ -66,6 +67,7 @@ export async function createCategory(request: Request, response: Response, next:
       : slugify(name.trim())
     const slug = rawSlug || `cat-${Date.now()}`
     const categoryId = await createCategoryService(name.trim(), slug)
+    invalidateAiCatalogMetaCache()
     response.status(201).json({ data: { id: categoryId, name: name.trim(), slug, status: 'Active' } })
   } catch (error) {
     next(error)
@@ -85,6 +87,7 @@ export async function updateAdminCategory(request: Request, response: Response, 
 
   try {
     const updated = await updateCategoryService(categoryId, { name, slug, status })
+    invalidateAiCatalogMetaCache()
     response.json({ data: updated })
   } catch (error) {
     if (error instanceof Error && (error.message.includes('đã tồn tại') || error.message.includes('Không tìm thấy'))) {
