@@ -210,9 +210,13 @@ export function ProductsPage({
           content: result.data.answer,
           imageResult: result.data,
         }])
-        setAiContextProductIds(result.data.productIds)
-        setAiQuota(result.data.quota)
         const imageFallback = result.data.products.length === 0 && (result.data.recommendedProducts?.length ?? 0) > 0
+        setAiContextProductIds(
+          imageFallback
+            ? result.data.recommendedProducts!.map((product) => product.productId)
+            : result.data.productIds,
+        )
+        setAiQuota(result.data.quota)
         const imageSlugs = (imageFallback ? result.data.recommendedProducts! : result.data.products).map((product) => product.slug)
         const details = await Promise.all(imageSlugs.map((slug) => getProduct(slug)))
         setAiProducts(details.map((item) => item.data))
@@ -232,11 +236,13 @@ export function ProductsPage({
           role: 'assistant',
           content: answer.data.answer,
         }])
+        const textFallback = answer.data.products.length === 0 && (answer.data.recommendedProducts?.length ?? 0) > 0
         if (answer.data.productIds.length > 0) {
           setAiContextProductIds(answer.data.productIds)
+        } else if (textFallback) {
+          setAiContextProductIds(answer.data.recommendedProducts!.map((product) => product.productId))
         }
         setAiQuota(answer.data.quota)
-        const textFallback = answer.data.products.length === 0 && (answer.data.recommendedProducts?.length ?? 0) > 0
         const textSlugs = (textFallback ? answer.data.recommendedProducts! : answer.data.products).map((product) => product.slug)
         const details = await Promise.all(textSlugs.map((slug) => getProduct(slug)))
         if (details.length > 0) {
@@ -441,6 +447,18 @@ export function ProductsPage({
                           {item.promotionName}
                         </small>
                       )}
+                      <small style={{
+                        display: 'inline-block',
+                        marginTop: '4px',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        background: item.availableQuantity > 0 ? '#ecfdf5' : '#fee2e2',
+                        color: item.availableQuantity > 0 ? '#047857' : '#b91c1c',
+                      }}>
+                        {item.availableQuantity > 0 ? `Còn ${item.availableQuantity} sản phẩm` : 'Tạm hết hàng'}
+                      </small>
                     </div>
                   </article>
                 ))}
@@ -450,7 +468,9 @@ export function ProductsPage({
             {hybridResult.recommendedProducts && hybridResult.recommendedProducts.length > 0 && (
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px dashed #cbd5e1' }}>
                 <strong style={{ display: 'block', color: '#7c3aed', fontSize: '14px', marginBottom: '10px' }}>
-                  Gợi ý sản phẩm tương đồng &amp; thay thế phù hợp ({hybridResult.recommendedProducts.length} mẫu)
+                  {hybridResult.recommendedProducts.every((rec) => rec.availableQuantity > 0)
+                    ? `Các sản phẩm tương tự và đang còn hàng tại cửa hàng (${hybridResult.recommendedProducts.length} mẫu)`
+                    : `Gợi ý sản phẩm tương đồng & thay thế phù hợp (${hybridResult.recommendedProducts.length} mẫu)`}
                 </strong>
                 <div className="catalog-hybrid-grid">
                   {hybridResult.recommendedProducts.map((rec) => (
@@ -500,6 +520,18 @@ export function ProductsPage({
                             {rec.promotionName}
                           </small>
                         )}
+                        <small style={{
+                          display: 'inline-block',
+                          marginTop: '4px',
+                          padding: '2px 7px',
+                          borderRadius: '999px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          background: rec.availableQuantity > 0 ? '#ecfdf5' : '#fee2e2',
+                          color: rec.availableQuantity > 0 ? '#047857' : '#b91c1c',
+                        }}>
+                          {rec.availableQuantity > 0 ? `Còn ${rec.availableQuantity} sản phẩm` : 'Tạm hết hàng'}
+                        </small>
                       </div>
                     </article>
                   ))}
@@ -704,7 +736,9 @@ export function ProductsPage({
                 <div className="ai-results-scroll">
                   {aiIsRecommendation && aiProducts.length > 0 && (
                     <p style={{ margin: '0 0 10px', padding: '8px 12px', background: '#faf5ff', border: '1px solid #e9d5ff', borderRadius: '8px', color: '#6b21a8', fontSize: '12px' }}>
-                      Chưa có đúng mẫu bạn tìm. Đây là các sản phẩm tương đồng gần nhất để bạn tham khảo.
+                      {aiProducts.some((p) => p.availableQuantity > 0)
+                        ? 'Chưa có đúng mẫu bạn tìm. Dưới đây là các sản phẩm tương tự và đang còn hàng tại cửa hàng của chúng tôi để bạn tham khảo.'
+                        : 'Chưa có đúng mẫu bạn tìm. Đây là các sản phẩm tương đồng gần nhất để bạn tham khảo.'}
                     </p>
                   )}
                   {aiProducts.length > 0 ? (

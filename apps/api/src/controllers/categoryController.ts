@@ -132,6 +132,7 @@ export async function createAdminCategoryAttribute(request: Request, response: R
       isFilterable: Boolean(request.body?.isFilterable ?? true),
       isSearchable: Boolean(request.body?.isSearchable ?? true),
     })
+    invalidateAiCatalogMetaCache()
     response.status(201).json({ data: created })
   } catch (error) {
     next(error)
@@ -159,6 +160,7 @@ export async function updateAdminCategoryAttribute(request: Request, response: R
       isFilterable: Boolean(request.body?.isFilterable ?? true),
       isSearchable: Boolean(request.body?.isSearchable ?? true),
     })
+    invalidateAiCatalogMetaCache()
     response.json({ data: updated })
   } catch (error) {
     if (error instanceof Error && error.message.includes('Không tìm thấy')) {
@@ -177,7 +179,9 @@ export async function deleteAdminCategoryAttribute(request: Request, response: R
     return
   }
   try {
-    response.json({ data: await deleteCategoryAttributeService(categoryId, attributeId) })
+    const deleted = await deleteCategoryAttributeService(categoryId, attributeId)
+    invalidateAiCatalogMetaCache()
+    response.json({ data: deleted })
   } catch (error) {
     if (error instanceof Error && error.message.includes('Không tìm thấy')) {
       response.status(404).json({ message: error.message })

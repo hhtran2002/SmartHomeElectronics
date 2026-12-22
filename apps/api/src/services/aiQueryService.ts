@@ -112,19 +112,150 @@ export type ProductAttr = {
   valueText: string | null
   valueNumber: number | null
   valueBoolean: boolean | null
+  unit?: string | null
+}
+
+function resolveCategoryAttrName(
+  category: string | null,
+  keywords: string[],
+  fallbackName: string,
+  dynamicMeta?: DynamicCatalogMeta,
+) {
+  if (!category || !dynamicMeta?.attributesByCategory) return fallbackName
+  const catEntry = Object.entries(dynamicMeta.attributesByCategory).find(
+    ([catName]) => normalizeVn(catName) === normalizeVn(category),
+  )
+  const attrs = catEntry?.[1] ?? []
+  for (const kw of keywords) {
+    const found = attrs.find((a) => normalizeVn(a.attributeName).includes(kw))
+    if (found) return found.attributeName
+  }
+  return fallbackName
+}
+
+function mapVietnameseCmpOp(rawOp: string | undefined): string {
+  const op = (rawOp ?? '').trim()
+  if (!op) return ''
+  if (op === '>' || op === 'hon' || op === 'lon hon' || op === 'vuot qua') return '>'
+  if (op === '>=' || op === 'tren' || op === 'tu') return '>='
+  if (op === '<' || op === 'nho hon' || op === 'it hon') return '<'
+  if (op === '<=' || op === 'duoi' || op === 'toi da' || op === 'khong qua') return '<='
+  return ''
+}
+
+function extractDeterministicNumericAttributes(
+  query: string,
+  category: string | null,
+  dynamicMeta?: DynamicCatalogMeta,
+): ExtractedAttribute[] {
+  const norm = normalizeVn(query)
+  const attributes: ExtractedAttribute[] = []
+  const opGroup = '(>=|<=|>|<|lon hon|vuot qua|nho hon|it hon|toi da|khong qua|(?<!cua\\s)(?<!da\\s)tren|duoi|hon|tu)'
+
+  const inchMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d{2,3})\\s*inch\\b`))
+  if (inchMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['kich thuoc man hinh'], 'Kích thước màn hình', dynamicMeta),
+      value: `${mapVietnameseCmpOp(inchMatch[1])}${inchMatch[2]}`,
+    })
+  }
+
+  const kgMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*kg\\b`))
+  if (kgMatch) {
+    const isDryer = category ? normalizeVn(category).includes('may say') : false
+    const defaultKgAttr = isDryer ? 'Khối lượng sấy' : 'Khối lượng giặt'
+    attributes.push({
+      attributeName: resolveCategoryAttrName(
+        category,
+        isDryer ? ['khoi luong say'] : ['khoi luong giat', 'khoi luong'],
+        defaultKgAttr,
+        dynamicMeta,
+      ),
+      value: `${mapVietnameseCmpOp(kgMatch[1])}${kgMatch[2].replace(',', '.')}`,
+    })
+  }
+
+  const literMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(?:l|lit)\\b`))
+  if (literMatch) {
+    const isFridge = category ? normalizeVn(category).includes('tu lanh') : false
+    attributes.push({
+      attributeName: resolveCategoryAttrName(
+        category,
+        isFridge ? ['dung tich tong', 'dung tich'] : ['dung tich'],
+        isFridge ? 'Dung tích tổng' : 'Dung tích',
+        dynamicMeta,
+      ),
+      value: `${mapVietnameseCmpOp(literMatch[1])}${literMatch[2].replace(',', '.')}`,
+    })
+  }
+
+  const powerMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(kw|w)\\b`))
+  if (powerMatch) {
+    const rawNum = Number(powerMatch[2].replace(',', '.'))
+    const watts = powerMatch[3] === 'kw' ? Math.round(rawNum * 1000) : rawNum
+    const powerAttr = resolveCategoryAttrName(category, ['cong suat'], 'Công suất', dynamicMeta)
+    attributes.push({
+      attributeName: powerAttr,
+      value: `${mapVietnameseCmpOp(powerMatch[1])}${watts}W`,
+    })
+  }
+
+  const paMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*pa\\b`))
+  if (paMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['luc hut'], 'Lực hút', dynamicMeta),
+      value: `${mapVietnameseCmpOp(paMatch[1])}${paMatch[2].replace(',', '.')}`,
+    })
+  }
+
+  const hzMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d{2,3})\\s*hz\\b`))
+  if (hzMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['tan so quet'], 'Tần số quét', dynamicMeta),
+      value: `${mapVietnameseCmpOp(hzMatch[1])}${hzMatch[2]}`,
+    })
+  }
+
+  const areaMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(?:m2|m²)\\b`))
+  if (areaMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['dien tich su dung', 'pham vi'], 'Diện tích sử dụng', dynamicMeta),
+      value: `${mapVietnameseCmpOp(areaMatch[1])}${areaMatch[2].replace(',', '.')}`,
+    })
+  }
+
+  const hpMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d+(?:[.,]\\d+)?)\\s*(?:hp|ngua)\\b`))
+  if (hpMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['nang suat lam lanh'], 'Năng suất làm lạnh', dynamicMeta),
+      value: `${mapVietnameseCmpOp(hpMatch[1])}${hpMatch[2].replace(',', '.')}`,
+    })
+  }
+
+  const rpmMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(\\d{3,4})\\s*(?:vong\\/phut|rpm)\\b`))
+  if (rpmMatch) {
+    attributes.push({
+      attributeName: resolveCategoryAttrName(category, ['toc do vat'], 'Tốc độ vắt tối đa', dynamicMeta),
+      value: `${mapVietnameseCmpOp(rpmMatch[1])}${rpmMatch[2]}`,
+    })
+  }
+
+  const yearMatch = norm.match(new RegExp(`(?:${opGroup}\\s*)?(?:doi|nam|model)\\s*(202[0-9])\\b`))
+    ?? norm.match(/\b(202[3-6])\b/)
+  if (yearMatch) {
+    const op = yearMatch.length >= 3 ? mapVietnameseCmpOp(yearMatch[1]) : ''
+    const yearVal = yearMatch.length >= 3 ? yearMatch[2] : yearMatch[1]
+    attributes.push({ attributeName: 'Năm ra mắt', value: `${op}${yearVal}` })
+  }
+
+  return attributes
 }
 
 export function ruleBasedFallbackParse(query: string, dynamicMeta?: DynamicCatalogMeta): ExtractedQueryAttributes {
   const norm = normalizeVn(query)
   const quick = extractQuickQueryIntent(query, dynamicMeta)
 
-  const attributes: ExtractedAttribute[] = []
-  const inchMatch = norm.match(/(\d{2,3})\s*inch/)
-  if (inchMatch) attributes.push({ attributeName: 'Kích thước màn hình', value: inchMatch[1] })
-  const kgMatch = norm.match(/(?:tren\s*)?(\d+(?:[.,]\d+)?)\s*kg/)
-  if (kgMatch) attributes.push({ attributeName: 'Khối lượng giặt', value: norm.includes('tren') ? `>=${kgMatch[1]}` : kgMatch[1] })
-  const literMatch = norm.match(/(?:tren\s*)?(\d+(?:[.,]\d+)?)\s*(?:l|lit)\b/)
-  if (literMatch) attributes.push({ attributeName: 'Dung tích', value: norm.includes('tren') ? `>=${literMatch[1]}` : literMatch[1] })
+  const attributes: ExtractedAttribute[] = extractDeterministicNumericAttributes(query, quick.category, dynamicMeta)
   if (/\binverter\b/.test(norm)) attributes.push({ attributeName: 'Công nghệ Inverter', value: 'Có' })
   if (/\bqled\b/.test(norm)) attributes.push({ attributeName: 'Công nghệ màn hình', value: 'QLED' })
   if (/\b4k\b/.test(norm)) attributes.push({ attributeName: 'Độ phân giải', value: '4K' })
@@ -132,8 +263,6 @@ export function ruleBasedFallbackParse(query: string, dynamicMeta?: DynamicCatal
   if (/\bcua tren|long dung\b/.test(norm)) attributes.push({ attributeName: 'Loại máy giặt', value: 'Cửa trên' })
   if (/\bcua truoc|long ngang\b/.test(norm)) attributes.push({ attributeName: 'Loại máy giặt', value: 'Cửa trước' })
   if (/\bgiat gie|tram sac|omni\b/.test(norm)) attributes.push({ attributeName: 'Trạm sạc OMNI tự động', value: 'Có' })
-  const yearMatch = norm.match(/(?:doi|nam|model)\s*(202[0-9])\b/) ?? norm.match(/\b(202[3-6])\b/)
-  if (yearMatch) attributes.push({ attributeName: 'Năm ra mắt', value: yearMatch[1] })
 
   return normalizeExtractedQuery({
     category: quick.category,
@@ -268,6 +397,15 @@ export function normalizeExtractedQuery(
     }
   }
 
+  // Bổ sung chắc chắn các thông số số tường minh (VD: "trên 2000W", "10kg", "55 inch", "400 lít")
+  // phòng trường hợp LLM bỏ sót khi phân tích câu truy vấn.
+  for (const detAttr of extractDeterministicNumericAttributes(query, category, dynamicMeta)) {
+    const alreadyExists = attributes.some((a) => attributeNameRelated(a.attributeName, detAttr.attributeName))
+    if (!alreadyExists) {
+      attributes.push(detAttr)
+    }
+  }
+
   return {
     category,
     brand: extracted.brand ? String(extracted.brand).trim() || null : null,
@@ -288,7 +426,7 @@ export async function parseNaturalLanguageQuery(
   const dynamicMeta = preloadedMeta ?? await loadDynamicCatalogMeta()
   if (!hasConfiguredGeminiKeys()) return ruleBasedFallbackParse(query, dynamicMeta)
 
-  const cacheKey = `${normalizeVn(query)}|c:${dynamicMeta.categories.length}|b:${dynamicMeta.brands.length}`
+  const cacheKey = `${normalizeVn(query)}|c:${dynamicMeta.categories.length}|b:${dynamicMeta.brands.length}|v:${dynamicMeta.version ?? 0}`
   const cached = queryParseCache.get(cacheKey)
   if (cached) {
     return {
@@ -300,6 +438,21 @@ export async function parseNaturalLanguageQuery(
 
   const categoryListText = dynamicMeta.categories.map((c) => c.name).join(', ')
   const brandListText = dynamicMeta.brands.join(', ')
+  const dynamicAttrEntries = Object.entries(dynamicMeta.attributesByCategory ?? {})
+  const attributeCatalogText = dynamicAttrEntries.length > 0
+    ? dynamicAttrEntries
+      .map(([catName, attrs]) => `- ${catName}: ${attrs.map((a) => (a.unit ? `${a.attributeName} (${a.unit})` : a.attributeName)).join(', ')}`)
+      .join('\n')
+    : [
+      '- Tivi: Kích thước màn hình (inch), Độ phân giải, Công nghệ màn hình, Tần số quét (Hz), Tổng công suất loa (W)',
+      '- Tủ lạnh: Dung tích tổng (lít), Kiểu tủ, Công nghệ Inverter',
+      '- Máy giặt: Khối lượng giặt (kg), Công suất tiêu thụ (W), Loại máy giặt, Công nghệ Inverter, Tốc độ vắt tối đa (vòng/phút)',
+      '- Máy sấy quần áo: Khối lượng sấy (kg), Công suất tiêu thụ (W)',
+      '- nồi cơm điện / Nồi chiên không dầu: Dung tích (lít), Công suất (W)',
+      '- Máy lọc không khí: Diện tích sử dụng (m2), Công suất hoạt động (W), Màng lọc bụi',
+      '- Robot hút bụi: Lực hút (Pa), Trạm sạc OMNI tự động, Dung lượng pin (mAh)',
+      '- Chung cho mọi danh mục: Năm ra mắt',
+    ].join('\n')
 
   const systemPrompt = `Bạn là chuyên gia phân tích truy vấn mua sắm điện máy gia dụng thông minh (Smart Home Electronics).
 Nhiệm vụ của bạn là phân tích câu hỏi tự nhiên của khách hàng và trích xuất các thuộc tính có cấu trúc (category, brand, khoảng giá VND, trạng thái khuyến mãi/tồn kho, và các thông số kỹ thuật).
@@ -312,7 +465,7 @@ Các thương hiệu hiện có trong cửa hàng:
 
 Quy tắc chọn category (rất quan trọng để chống lệch danh mục):
 - Nếu khách hỏi một danh mục có trong danh sách trên, trả ĐÚNG tên danh mục đó.
-- Nếu khách hỏi ĐÍCH DANH một loại sản phẩm KHÔNG có trong danh sách cửa hàng (vd. "máy rửa bát", "điều hòa", "laptop"), VẪN điền đúng tên loại sản phẩm khách hỏi vào trường category (KHÔNG ép sang danh mục khác và KHÔNG để null).
+- Nếu khách hỏi ĐÍCH DANH một loại sản phẩm KHÔNG có trong danh sách cửa hàng (vd. "máy rửa bát", "laptop"), VẪN điền đúng tên loại sản phẩm khách hỏi vào trường category (KHÔNG ép sang danh mục khác và KHÔNG để null).
 - Chỉ để category là null khi câu hỏi mang tính mở / nhiều danh mục (vd. "sản phẩm đang giảm giá", "đồ gia dụng dưới 5 triệu", "thiết bị giúp làm sạch bụi trong nhà").
 
 Quy đổi giá nếu khách nói:
@@ -324,19 +477,14 @@ Khuyến mãi & tồn kho:
 - onSale = true nếu khách tìm sản phẩm đang giảm giá, khuyến mãi, ưu đãi, sale, giá sốc; ngược lại false.
 - inStockOnly = true nếu khách yêu cầu sản phẩm còn hàng, có sẵn; ngược lại false.
 
-Tên thuộc tính kỹ thuật dùng trong cửa hàng (attributeName phải dùng đúng tên này):
-- Tivi: Kích thước màn hình (inch), Độ phân giải, Công nghệ màn hình, Tần số quét
-- Tủ lạnh: Dung tích tổng (lít), Kiểu tủ, Công nghệ Inverter
-- Máy giặt: Khối lượng giặt (kg), Loại máy giặt, Công nghệ Inverter
-- Máy sấy quần áo: Khối lượng sấy (kg)
-- nồi cơm điện / Nồi chiên không dầu: Dung tích (lít)
-- Máy lọc không khí: Diện tích sử dụng (m2)
-- Chung cho mọi danh mục: Năm ra mắt (ví dụ khách nói "đời 2024", "mẫu 2025", "đời mới từ 2024" -> attributeName: "Năm ra mắt", value: "2024" hoặc ">=2024")
+Tên thuộc tính kỹ thuật đang có trong CSDL theo từng danh mục (attributeName phải dùng ĐÚNG tên trong danh sách này):
+${attributeCatalogText}
 
-Nếu khách mô tả NHU CẦU thay vì thông số (vd. "gia đình 5 người", "phòng 30m2"), hãy quy đổi thành thông số kỹ thuật ở trên.
-KHÔNG tạo thuộc tính chung chung như "phù hợp gia đình" hay "số người".
-
-Với thuộc tính số có điều kiện lớn hơn/nhỏ hơn, trả value dạng ">=10" hoặc "<=50" hoặc giá trị số cụ thể như "55", "4K", "QLED", "Có".
+Quy tắc trích xuất thuộc tính (attributes):
+- BẮT BUỘC trích xuất MỌI thông số kỹ thuật cụ thể khách nhắc tới (công suất W/kW, khối lượng kg, dung tích lít, kích thước inch, lực hút Pa, tần số quét Hz, loại máy giặt cửa trước/cửa trên, Inverter, 4K, QLED, 4 cánh, năm ra mắt...).
+- Nếu khách mô tả NHU CẦU thay vì thông số (vd. "gia đình 5 người", "phòng 30m2"), hãy quy đổi thành thông số kỹ thuật ở trên.
+- KHÔNG tạo thuộc tính cho từ mô tả chung chung (như "phù hợp gia đình", "số người", "tiết kiệm điện", "thông minh", "độ phân giải cao").
+- Với thuộc tính số có điều kiện so sánh: "trên X" / "từ X trở lên" -> ">=X", "lớn hơn hẳn X" / "vượt quá X" -> ">X", "dưới X" / "tối đa X" -> "<=X", "nhỏ hơn X" -> "<X", hoặc giá trị số cụ thể như "55", "4K", "QLED", "Có". Nếu khách dùng kW cho thuộc tính đơn vị W, quy đổi sang W (vd "2kW" -> "2000W").
 Chỉ trả về JSON đúng cấu trúc yêu cầu.`
 
   try {
@@ -407,6 +555,54 @@ function parseNum(raw: string) {
   return Number(raw.replace(',', '.'))
 }
 
+function convertValueUnit(num: number, queryUnitRaw: string | undefined, dbUnitRaw: string | null | undefined): number {
+  const qUnit = normalizeVn(queryUnitRaw ?? '')
+  const dUnit = normalizeVn(dbUnitRaw ?? '')
+  if (!qUnit || !dUnit || qUnit === dUnit) return num
+  if (qUnit === 'kw' && dUnit === 'w') return num * 1000
+  if (qUnit === 'w' && dUnit === 'kw') return num / 1000
+  if (qUnit === 'ml' && (dUnit === 'lit' || dUnit === 'l')) return num / 1000
+  if ((qUnit === 'lit' || qUnit === 'l') && dUnit === 'ml') return num * 1000
+  if (qUnit === 'g' && dUnit === 'kg') return num / 1000
+  if (qUnit === 'kg' && dUnit === 'g') return num * 1000
+  return num
+}
+
+/**
+ * Phân biệt thuộc tính ràng buộc tường minh (lọc cứng) vs thuộc tính suy luận / mô tả tự do (xếp hạng mềm):
+ * - Ràng buộc cứng: thông số số/so sánh (VD: ">2000W", ">=10", "55", "2025"), giá trị boolean ("Có"/"Không"),
+ *   hoặc giá trị kỹ thuật rời rạc rõ ràng ("4K", "QLED", "Cửa trước", "4 cánh").
+ * - Xếp hạng mềm: thuộc tính quy đổi từ nhu cầu mơ hồ (có preferredValue, VD "gia đình 5 người") hoặc cụm mô tả tự do.
+ */
+export function isHardConstraintAttribute(attr: ExtractedAttribute): boolean {
+  if (typeof attr.preferredValue === 'number' && Number.isFinite(attr.preferredValue)) {
+    return false
+  }
+  const normVal = normalizeVn(String(attr.value ?? '')).trim()
+  if (!normVal) return false
+  if (/^(>=|<=|>|<|tren|duoi|hon|tu)?\s*\d+(?:[.,]\d+)?(?:\s*(?:-|den|toi)\s*\d+(?:[.,]\d+)?)?\s*(?:w|kw|kg|g|l|lit|ml|inch|hz|pa|hp|db|m2|cm|mah|phut|vong\/phut|rpm|loi|canh|muc)?$/.test(normVal)) {
+    return true
+  }
+  if (['co', 'khong', 'true', 'false', 'yes', 'no'].includes(normVal)) {
+    return true
+  }
+  if (/^(4k|8k|full hd|hd|qled|oled|mini led|qd-mini led|nanocell|led|cua truoc|cua tren|long ngang|long dung|4 canh|2 canh|multi door|side by side|thong hoi|bom nhiet|ngung tu|inverter)$/.test(normVal)) {
+    return true
+  }
+  return false
+}
+
+function parseNumericTarget(attr: ExtractedAttribute): { op: string; target: number; unit?: string } | null {
+  const normVal = normalizeVn(String(attr.value ?? '')).trim()
+  const rangeMatch = normVal.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|den|toi)\s*(\d+(?:[.,]\d+)?)\s*([a-z/2]+)?$/)
+  if (rangeMatch) {
+    return { op: 'range', target: (parseNum(rangeMatch[1]) + parseNum(rangeMatch[2])) / 2, unit: rangeMatch[3] }
+  }
+  const cmpMatch = normVal.match(/^(>=|<=|>|<|tren|duoi|hon|tu)?\s*(\d+(?:[.,]\d+)?)\s*([a-z/2]+)?$/)
+  if (!cmpMatch) return null
+  return { op: cmpMatch[1] || '=', target: parseNum(cmpMatch[2]), unit: cmpMatch[3] }
+}
+
 /**
  * Trả về matched + closeness (0..1) so với preferredValue (nếu có).
  * Nếu sản phẩm có cột thuộc tính số liên quan nhưng không thỏa điều kiện thì KHÔNG fallback sang so chuỗi.
@@ -428,39 +624,54 @@ export function matchExtractedAttributeDetailed(
     return Math.max(0, 1 - Math.abs(value - pref) / Math.abs(pref))
   }
 
+  const isRelatedAttrName = (attrNameNorm: string, target: string) => {
+    if (!target) return true
+    if (attrNameNorm === target || attrNameNorm.includes(target) || target.includes(attrNameNorm)) return true
+    const aTokens = attrNameNorm.split(/\s+/).filter((t) => t.length >= 2)
+    const tTokens = target.split(/\s+/).filter((t) => t.length >= 2)
+    // Khớp theo cụm 2 từ liên tiếp (bigram) để tránh trùng từ tiền tố chung như "công" trong "Công suất" vs "Công nghệ"
+    const aBigrams = new Set<string>()
+    for (let i = 0; i < aTokens.length - 1; i++) aBigrams.add(`${aTokens[i]} ${aTokens[i + 1]}`)
+    for (let i = 0; i < tTokens.length - 1; i++) {
+      if (aBigrams.has(`${tTokens[i]} ${tTokens[i + 1]}`)) return true
+    }
+    // Hoặc khớp từ khóa kỹ thuật đặc thù duy nhất
+    const specialKeywords = ['inverter', 'omni', 'cadr', 'hydrogen', 'rpm']
+    return specialKeywords.some((kw) => attrNameNorm.includes(kw) && target.includes(kw))
+  }
+
+  const isNumericQuery = /^(>=|<=|>|<|tren|duoi|hon|tu)?\s*\d+(?:[.,]\d+)?(?:\s*(?:-|den|toi)\s*\d+(?:[.,]\d+)?)?\s*(?:[a-z/2]+)?$/.test(normVal)
+    && normVal !== '1' && normVal !== '0'
+
   let hadRelatedStructured = false
   for (const pa of productAttrs) {
     const attrNameNorm = normalizeVn(pa.name).replace(/[:]/g, '').trim()
-    const nameRelated = !targetName
-      || attrNameNorm.includes(targetName)
-      || targetName.includes(attrNameNorm)
-      || targetName.split(/\s+/).some((tok) => tok.length >= 3 && attrNameNorm.includes(tok))
+    if (!isRelatedAttrName(attrNameNorm, targetName)) continue
 
-    if (!nameRelated) continue
-
-    if (pa.valueBoolean !== null) {
+    if (pa.valueBoolean !== null && !isNumericQuery) {
       hadRelatedStructured = true
-      const wantsTrue = ['co', 'true', '1', 'yes', 'inverter', 'tu dong'].some((t) => normVal.includes(t))
+      const wantsTrue = ['co', 'true', '1', 'yes', 'inverter', 'tu dong'].includes(normVal)
+        || /\b(co|inverter|tu dong|omni|ho tro)\b/.test(normVal)
       const wantsFalse = ['khong', 'false', '0', 'no'].includes(normVal)
       if (wantsTrue && pa.valueBoolean === true) return { matched: true, closeness: 1 }
       if (wantsFalse && pa.valueBoolean === false) return { matched: true, closeness: 1 }
     }
 
     if (pa.valueNumber !== null) {
-      const rangeMatch = normVal.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|den|toi)\s*(\d+(?:[.,]\d+)?)/)
-      const cmpMatch = normVal.match(/^(>=|<=|>|<|tren|duoi)?\s*(\d+(?:[.,]\d+)?)/)
+      const rangeMatch = normVal.match(/^(\d+(?:[.,]\d+)?)\s*(?:-|den|toi)\s*(\d+(?:[.,]\d+)?)\s*([a-z/2]+)?/)
+      const cmpMatch = normVal.match(/^(>=|<=|>|<|tren|duoi|hon|tu)?\s*(\d+(?:[.,]\d+)?)\s*([a-z/2]+)?/)
       if (rangeMatch || cmpMatch) hadRelatedStructured = true
       const v = pa.valueNumber
       if (rangeMatch) {
-        const lo = parseNum(rangeMatch[1])
-        const hi = parseNum(rangeMatch[2])
+        const lo = convertValueUnit(parseNum(rangeMatch[1]), rangeMatch[3], pa.unit)
+        const hi = convertValueUnit(parseNum(rangeMatch[2]), rangeMatch[3], pa.unit)
         if (v >= Math.min(lo, hi) && v <= Math.max(lo, hi)) return { matched: true, closeness: closenessOf(v) }
       } else if (cmpMatch) {
         const op = cmpMatch[1] || '='
-        const num = parseNum(cmpMatch[2])
+        const num = convertValueUnit(parseNum(cmpMatch[2]), cmpMatch[3], pa.unit)
         let ok = false
-        if (op === '>=' || op === 'tren') ok = v >= num
-        else if (op === '>') ok = v > num
+        if (op === '>=' || op === 'tren' || op === 'tu') ok = v >= num
+        else if (op === '>' || op === 'hon') ok = v > num
         else if (op === '<=' || op === 'duoi') ok = v <= num
         else if (op === '<') ok = v < num
         else ok = Math.abs(v - num) <= Math.max(0.5, num * 0.05)
@@ -479,10 +690,17 @@ export function matchExtractedAttributeDetailed(
   // Sản phẩm có dữ liệu cấu trúc cho thuộc tính này nhưng không thỏa → không đoán bằng chuỗi.
   if (hadRelatedStructured) return miss
 
-  // Fallback khớp tên/mô tả sản phẩm (ví dụ "4K", "QLED", "55 inch")
-  const cleanVal = normVal.replace(/^(>=|<=|>|<|tren|duoi)\s*/, '')
+  // Không fallback so chuỗi cho điều kiện so sánh số/khoảng (vd ">2000W", ">=10", "55-65")
+  const isNumericComparisonOrRange = /^(>=|<=|>|<|tren|duoi|hon|tu)\s*\d/.test(normVal)
+    || /^\d+(?:[.,]\d+)?\s*(?:-|den|toi)\s*\d+(?:[.,]\d+)?/.test(normVal)
+  if (isNumericComparisonOrRange) return miss
+
+  // Fallback khớp tên/mô tả sản phẩm hoặc giá trị text của thuộc tính khác (ví dụ "4K", "QLED", "55 inch", "bụi mịn")
+  const attrsText = productAttrs.map((a) => normalizeVn(a.valueText ?? '')).filter(Boolean).join(' ')
+  const combinedText = attrsText ? `${productFullText} ${attrsText}` : productFullText
+  const cleanVal = normVal.replace(/^(>=|<=|>|<|tren|duoi|hon|tu)\s*/, '')
   if (cleanVal.length >= 2 && cleanVal !== 'co' && cleanVal !== 'khong') {
-    return productFullText.includes(cleanVal) ? { matched: true, closeness: 1 } : miss
+    return combinedText.includes(cleanVal) ? { matched: true, closeness: 1 } : miss
   }
   return miss
 }
@@ -561,6 +779,8 @@ export function rankHybridCandidates(params: {
 }): HybridSearchResult['products'] {
   const { query, extracted, structuredRows, vectorOnlyRows, vectorCandidates, attrsByProduct, limit } = params
   const hardFilter = hasHardFilter(extracted)
+  const hardAttrs = extracted.attributes.filter(isHardConstraintAttribute)
+  const softAttrs = extracted.attributes.filter((a) => !isHardConstraintAttribute(a))
   const queryKeywords = buildQueryKeywords(query, extracted)
 
   const vectorRank = new Map<number, number>()
@@ -568,7 +788,7 @@ export function rankHybridCandidates(params: {
     if (!vectorRank.has(c.productId)) vectorRank.set(c.productId, idx + 1)
   })
 
-  // 1. Điểm cấu trúc: thuộc tính kỹ thuật (có độ gần với giá trị ưu tiên) + từ khóa.
+  // 1. Lọc cứng thuộc tính kỹ thuật tường minh (hardAttrs) + tính điểm xếp hạng mềm (softAttrs + từ khóa).
   const scored: Array<{ row: HybridRow; score: number; tier: number; matched: string[] }> = []
   for (const row of structuredRows) {
     if (!passesHardFilter(row, extracted)) continue
@@ -576,8 +796,19 @@ export function rankHybridCandidates(params: {
     const pAttrs = attrsByProduct.get(row.id) ?? []
 
     const matched: string[] = []
-    let attrScore = 0
-    for (const extAttr of extracted.attributes) {
+    let passesHardAttrs = true
+    for (const extAttr of hardAttrs) {
+      const m = matchExtractedAttributeDetailed(extAttr, pAttrs, fullText)
+      if (!m.matched) {
+        passesHardAttrs = false
+        break
+      }
+      matched.push(`${extAttr.attributeName}: ${extAttr.value}`)
+    }
+    if (!passesHardAttrs) continue
+
+    let attrScore = hardAttrs.length
+    for (const extAttr of softAttrs) {
       const m = matchExtractedAttributeDetailed(extAttr, pAttrs, fullText)
       if (m.matched) {
         matched.push(`${extAttr.attributeName}: ${extAttr.value}`)
@@ -587,10 +818,9 @@ export function rankHybridCandidates(params: {
     const kwHits = queryKeywords.filter((kw) => fullText.includes(kw)).length
 
     // Không có bộ lọc cứng: chỉ giữ sản phẩm có bằng chứng (từ khóa/thuộc tính); phần còn lại để vector quyết định.
-    if (!hardFilter && kwHits === 0 && matched.length === 0) continue
+    if (!hardFilter && hardAttrs.length === 0 && kwHits === 0 && matched.length === 0) continue
 
-    // tier = mức thỏa thông số kỹ thuật khách yêu cầu (0..1). Đây là ràng buộc tường minh nên được ưu tiên
-    // tuyệt đối; RRF chỉ sắp xếp trong cùng tier (tránh vector "ngữ nghĩa gần" đè lên thông số sai).
+    // tier = mức thỏa thông số kỹ thuật (0..1). RRF sắp xếp trong cùng tier.
     const tier = extracted.attributes.length > 0 ? Math.round((attrScore / extracted.attributes.length) * 100) / 100 : 0
     let score = tier * 4
     if (queryKeywords.length > 0) score += (kwHits / queryKeywords.length) * 2
@@ -640,15 +870,28 @@ export function rankHybridCandidates(params: {
   }
 
   // 4. Ứng viên chỉ đến từ vector (gồm cả sản phẩm SQL không có bằng chứng từ khóa/thuộc tính):
-  //    vẫn phải thỏa bộ lọc cứng (category/brand/giá).
+  //    vẫn phải thỏa bộ lọc cứng (category/brand/giá) VÀ toàn bộ thuộc tính ràng buộc cứng (hardAttrs).
   const seen = new Set(fused.map((f) => f.product.id))
   for (const row of [...structuredRows, ...vectorOnlyRows]) {
     if (seen.has(row.id)) continue
     const vRank = vectorRank.get(row.id)
     if (!vRank) continue
     if (!passesHardFilter(row, extracted)) continue
+    const fullText = normalizeVn(`${row.name} ${row.categoryName} ${row.brandName} ${row.description}`)
+    const pAttrs = attrsByProduct.get(row.id) ?? []
+    const matched: string[] = []
+    let passesHardAttrs = true
+    for (const extAttr of hardAttrs) {
+      const m = matchExtractedAttributeDetailed(extAttr, pAttrs, fullText)
+      if (!m.matched) {
+        passesHardAttrs = false
+        break
+      }
+      matched.push(`${extAttr.attributeName}: ${extAttr.value}`)
+    }
+    if (!passesHardAttrs) continue
     const finalScore = 1 / (RRF_K + vRank)
-    fused.push({ tier: 0, finalScore, vRank, product: toProduct(row, finalScore, 'semantic', []) })
+    fused.push({ tier: 0, finalScore, vRank, product: toProduct(row, finalScore, 'semantic', matched) })
     seen.add(row.id)
   }
 
@@ -732,6 +975,7 @@ export async function loadAttributesForProducts(productIds: number[]) {
     SELECT
       pav.ProductId AS productId,
       ca.AttributeName AS name,
+      ca.Unit AS unit,
       pav.ValueText AS valueText,
       pav.ValueNumber AS valueNumber,
       pav.ValueBoolean AS valueBoolean
@@ -744,6 +988,7 @@ export async function loadAttributesForProducts(productIds: number[]) {
     const list = attrsByProduct.get(pid) ?? []
     list.push({
       name: String(row.name),
+      unit: row.unit ? String(row.unit).trim() : null,
       valueText: row.valueText !== null && row.valueText !== undefined ? String(row.valueText) : null,
       valueNumber: row.valueNumber !== null && row.valueNumber !== undefined ? Number(row.valueNumber) : null,
       valueBoolean: row.valueBoolean !== null && row.valueBoolean !== undefined ? Boolean(row.valueBoolean) : null,
@@ -797,12 +1042,7 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
     `)
   const structuredRows = structuredResult.recordset.map(mapRow)
 
-  // 3. Thuộc tính kỹ thuật: chỉ khi truy vấn có thuộc tính và chỉ cho các sản phẩm đã qua bộ lọc.
-  const attrsByProduct = extracted.attributes.length > 0
-    ? await loadAttributesForProducts(structuredRows.map((r) => r.id))
-    : new Map<number, ProductAttr[]>()
-
-  // 4. Ứng viên chỉ có từ vector. Khi đã có bộ lọc cứng, mọi sản phẩm hợp lệ đều đã nằm trong structuredRows,
+  // 3. Ứng viên chỉ có từ vector. Khi đã có bộ lọc cứng, mọi sản phẩm hợp lệ đều đã nằm trong structuredRows,
   //    nên không cần (và không được) kéo thêm sản phẩm ngoài bộ lọc.
   let vectorOnlyRows: HybridRow[] = []
   if (!hasHardFilter(extracted)) {
@@ -813,6 +1053,11 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
       vectorOnlyRows = extraRes.recordset.map(mapRow)
     }
   }
+
+  // 4. Thuộc tính kỹ thuật: chỉ khi truy vấn có thuộc tính và chỉ cho các sản phẩm ứng viên.
+  const attrsByProduct = extracted.attributes.length > 0
+    ? await loadAttributesForProducts([...structuredRows, ...vectorOnlyRows].map((r) => r.id))
+    : new Map<number, ProductAttr[]>()
 
   const products = rankHybridCandidates({
     query,
@@ -849,7 +1094,11 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
       if (recommendedProducts.length >= recLimit) break
       try {
         const similars = await getSimilarProducts(seedId, recLimit * 2)
-        for (const item of similars) {
+        const prioritizedSimilars = [
+          ...similars.filter((item) => item.availableQuantity > 0),
+          ...similars.filter((item) => item.availableQuantity <= 0),
+        ]
+        for (const item of prioritizedSimilars) {
           if (recommendedProducts.length >= recLimit) break
           if (seenIds.has(item.id)) continue
           if (!sameCategory(item.categoryName)) continue
@@ -877,13 +1126,16 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
       }
     }
 
-    // 5b. Nếu còn chỗ và truy vấn CÓ bộ lọc có thể nới lỏng (danh mục/hãng/giá/sale) -> nới lỏng hãng & giá ±25% NHƯNG giữ cùng danh mục
+    // 5b. Nếu còn chỗ và truy vấn CÓ bộ lọc có thể nới lỏng (danh mục/hãng/giá/sale/thuộc tính)
+    //     -> nới lỏng hãng, giá ±25% & thông số kỹ thuật NHƯNG giữ cùng danh mục (Zero-Result Recovery)
+    const hardAttrs = extracted.attributes.filter(isHardConstraintAttribute)
     const hasRelaxableFilter = Boolean(
       extracted.category
       || extracted.brand
       || extracted.minPrice !== null
       || extracted.maxPrice !== null
-      || extracted.onSale,
+      || extracted.onSale
+      || hardAttrs.length > 0,
     )
     if (recommendedProducts.length < recLimit && hasRelaxableFilter) {
       const relaxedMin = extracted.minPrice !== null ? Math.floor(extracted.minPrice * 0.75) : null
@@ -903,16 +1155,75 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
           AND (@maxPrice IS NULL OR ISNULL(${FINAL_PRICE_CASE_SQL}, p.BasePrice) <= @maxPrice)
         `)
 
-      const relaxedRows = relaxedRes.recordset
+      const relaxedCandidates = relaxedRes.recordset
         .map(mapRow)
         .filter((row) => !seenIds.has(row.id) && sameCategory(row.categoryName))
         .filter((row) => allowedCategories.size > 0 || vectorScoreMap.has(row.id) || (extracted.onSale && Boolean(row.promotionId)))
-        .sort((a, b) => (vectorScoreMap.get(b.id) ?? 0) - (vectorScoreMap.get(a.id) ?? 0))
 
-      for (const row of relaxedRows) {
+      // Tải thuộc tính cho các mẫu gợi ý thay thế nếu truy vấn có ràng buộc thuộc tính cứng để xếp mẫu gần tiêu chí nhất lên đầu
+      const missingAttrIds = hardAttrs.length > 0
+        ? relaxedCandidates.map((r) => r.id).filter((id) => !attrsByProduct.has(id))
+        : []
+      if (missingAttrIds.length > 0) {
+        const extraAttrs = await loadAttributesForProducts(missingAttrIds)
+        for (const [pid, list] of extraAttrs.entries()) attrsByProduct.set(pid, list)
+      }
+
+      const numericHardTargets = hardAttrs
+        .map((a) => ({ attr: a, parsed: parseNumericTarget(a) }))
+        .filter((x): x is { attr: ExtractedAttribute; parsed: { op: string; target: number; unit?: string } } => x.parsed !== null)
+
+      const proximityInfo = (row: HybridRow) => {
+        const pAttrs = attrsByProduct.get(row.id) ?? []
+        const fullText = normalizeVn(`${row.name} ${row.categoryName} ${row.brandName} ${row.description}`)
+        let matchedCount = 0
+        for (const extAttr of hardAttrs) {
+          if (matchExtractedAttributeDetailed(extAttr, pAttrs, fullText).matched) matchedCount += 1
+        }
+        let minRelDist = Number.POSITIVE_INFINITY
+        let nearestLabel: string | null = null
+        for (const { attr, parsed } of numericHardTargets) {
+          const targetName = normalizeVn(attr.attributeName).replace(/[:]/g, '').trim()
+          const matchedPa = pAttrs.find((pa) => {
+            if (pa.valueNumber === null) return false
+            const paNorm = normalizeVn(pa.name).replace(/[:]/g, '').trim()
+            return paNorm.includes(targetName) || targetName.includes(paNorm)
+          })
+          if (matchedPa && matchedPa.valueNumber !== null) {
+            const targetInDbUnit = convertValueUnit(parsed.target, parsed.unit, matchedPa.unit)
+            const dist = Math.abs(matchedPa.valueNumber - targetInDbUnit) / Math.max(1, Math.abs(targetInDbUnit))
+            if (dist < minRelDist) {
+              minRelDist = dist
+              const cleanName = matchedPa.name.replace(/[:\s]+$/, '')
+              nearestLabel = `${cleanName}: ${matchedPa.valueNumber}${matchedPa.unit ? ` ${matchedPa.unit}` : ''}`
+            }
+          }
+        }
+        return { matchedCount, minRelDist, nearestLabel }
+      }
+
+      const relaxedScored = relaxedCandidates
+        .map((row) => ({ row, ...proximityInfo(row) }))
+        .sort((a, b) =>
+          (Number(b.row.availableQuantity > 0) - Number(a.row.availableQuantity > 0))
+          || (b.matchedCount - a.matchedCount)
+          || (a.minRelDist - b.minRelDist)
+          || ((vectorScoreMap.get(b.row.id) ?? 0) - (vectorScoreMap.get(a.row.id) ?? 0)),
+        )
+
+      for (const { row, nearestLabel } of relaxedScored) {
         if (recommendedProducts.length >= recLimit) break
         seenIds.add(row.id)
         const vScore = vectorScoreMap.get(row.id)
+        const reason = products.length === 0 && nearestLabel
+          ? `Gợi ý cùng danh mục gần tiêu chí nhất (${nearestLabel})`
+          : extracted.brand || extracted.maxPrice || extracted.minPrice
+            ? 'Gợi ý thay thế cùng danh mục (mở rộng hãng / phân khúc giá ±25%)'
+            : extracted.onSale && row.promotionId
+              ? `Đang áp dụng ưu đãi: ${row.promotionName ?? 'Khuyến mãi'}`
+              : products.length === 0 && hardAttrs.length > 0
+                ? 'Gợi ý thay thế cùng danh mục (nới lỏng tiêu chí kỹ thuật)'
+                : 'Gợi ý tương đồng theo ngữ nghĩa Vector'
         recommendedProducts.push({
           id: row.id,
           productId: row.id,
@@ -928,11 +1239,7 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
           imageUrl: row.imageUrl,
           availableQuantity: row.availableQuantity,
           similarityScore: vScore !== undefined ? Number(vScore.toFixed(4)) : undefined,
-          recommendationReason: extracted.brand || extracted.maxPrice || extracted.minPrice
-            ? 'Gợi ý thay thế cùng danh mục (mở rộng hãng / phân khúc giá ±25%)'
-            : extracted.onSale && row.promotionId
-              ? `Đang áp dụng ưu đãi: ${row.promotionName ?? 'Khuyến mãi'}`
-              : 'Gợi ý tương đồng theo ngữ nghĩa Vector',
+          recommendationReason: reason,
         })
       }
 
@@ -945,7 +1252,10 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
       if (recommendedProducts.length < recLimit && vectorIds.length > 0) {
         const remainingIds = vectorIds.slice(0, recLimit - recommendedProducts.length)
         const extraVecRes = await pool.request().query(`${PRODUCT_SELECT} AND p.ProductId IN (${remainingIds.join(',')})`)
-        for (const row of extraVecRes.recordset.map(mapRow)) {
+        const extraVecRows = extraVecRes.recordset
+          .map(mapRow)
+          .sort((a, b) => Number(b.availableQuantity > 0) - Number(a.availableQuantity > 0))
+        for (const row of extraVecRows) {
           if (recommendedProducts.length >= recLimit) break
           if (seenIds.has(row.id)) continue
           if (!sameCategory(row.categoryName)) continue
@@ -970,6 +1280,12 @@ export async function hybridProductSearch(query: string, limit = 12, options: Hy
           })
         }
       }
+    }
+
+    // Ưu tiên chỉ giữ các gợi ý ĐANG CÒN HÀNG nếu có sẵn; nếu không còn mẫu nào còn hàng mới hiển thị mẫu hết hàng
+    const inStockRecs = recommendedProducts.filter((item) => item.availableQuantity > 0)
+    if (inStockRecs.length > 0) {
+      recommendedProducts.splice(0, recommendedProducts.length, ...inStockRecs)
     }
   }
 

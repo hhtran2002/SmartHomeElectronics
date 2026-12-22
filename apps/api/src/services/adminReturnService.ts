@@ -270,26 +270,69 @@ export async function updateReturnWorkflow(input: {
           WHERE ReturnRequestId = @returnRequestId
         `)
 
-      // Delete reviews for returned items when refund is completed
+      // Delete reviews (and any nested staff/admin replies referencing them via ParentReviewId)
+      // for returned items when refund is completed.
       if (returnItems.length === 0) {
-        // Full return: delete all reviews written by this user for any item in this order
+        // Full return: delete all reviews written by this user for any item in this order, plus their reply trees
         await tx()
           .input('userId', sql.BigInt, current.UserId)
           .input('orderId', sql.BigInt, current.OrderId)
           .query(`
-            DELETE r FROM dbo.Review r
-            INNER JOIN dbo.SalesOrderDetail sod ON sod.OrderDetailId = r.OrderDetailId
-            WHERE r.UserId = @userId AND sod.OrderId = @orderId
+            DECLARE @ReviewsToDelete TABLE (ReviewId BIGINT PRIMARY KEY);
+
+            ;WITH ReviewTree AS (
+              SELECT r.ReviewId
+              FROM dbo.Review r
+              INNER JOIN dbo.SalesOrderDetail sod ON sod.OrderDetailId = r.OrderDetailId
+              WHERE r.UserId = @userId AND sod.OrderId = @orderId
+              UNION ALL
+              SELECT child.ReviewId
+              FROM dbo.Review child
+              INNER JOIN ReviewTree parent ON child.ParentReviewId = parent.ReviewId
+            )
+            INSERT INTO @ReviewsToDelete (ReviewId)
+            SELECT DISTINCT ReviewId FROM ReviewTree;
+
+            IF EXISTS (SELECT 1 FROM @ReviewsToDelete)
+            BEGIN
+              UPDATE dbo.Review
+              SET ParentReviewId = NULL
+              WHERE ReviewId IN (SELECT ReviewId FROM @ReviewsToDelete);
+
+              DELETE FROM dbo.Review
+              WHERE ReviewId IN (SELECT ReviewId FROM @ReviewsToDelete);
+            END
           `)
       } else {
-        // Partial return: delete reviews only for the returned items
+        // Partial return: delete reviews only for the returned items, plus their reply trees
         for (const item of returnItems) {
           await tx()
             .input('userId', sql.BigInt, current.UserId)
             .input('orderDetailId', sql.BigInt, item.OrderDetailId)
             .query(`
-              DELETE FROM dbo.Review
-              WHERE UserId = @userId AND OrderDetailId = @orderDetailId
+              DECLARE @ReviewsToDelete TABLE (ReviewId BIGINT PRIMARY KEY);
+
+              ;WITH ReviewTree AS (
+                SELECT r.ReviewId
+                FROM dbo.Review r
+                WHERE r.UserId = @userId AND r.OrderDetailId = @orderDetailId
+                UNION ALL
+                SELECT child.ReviewId
+                FROM dbo.Review child
+                INNER JOIN ReviewTree parent ON child.ParentReviewId = parent.ReviewId
+              )
+              INSERT INTO @ReviewsToDelete (ReviewId)
+              SELECT DISTINCT ReviewId FROM ReviewTree;
+
+              IF EXISTS (SELECT 1 FROM @ReviewsToDelete)
+              BEGIN
+                UPDATE dbo.Review
+                SET ParentReviewId = NULL
+                WHERE ReviewId IN (SELECT ReviewId FROM @ReviewsToDelete);
+
+                DELETE FROM dbo.Review
+                WHERE ReviewId IN (SELECT ReviewId FROM @ReviewsToDelete);
+              END
             `)
         }
       }

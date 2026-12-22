@@ -6,9 +6,18 @@ export type DynamicCategoryItem = {
   slug: string
 }
 
+export type DynamicCategoryAttribute = {
+  categoryName: string
+  attributeName: string
+  dataType: 'Text' | 'Number' | 'Boolean'
+  unit: string | null
+}
+
 export type DynamicCatalogMeta = {
   categories: DynamicCategoryItem[]
   brands: string[]
+  attributesByCategory?: Record<string, DynamicCategoryAttribute[]>
+  version?: number
 }
 
 export type QuickQueryIntent = {
@@ -44,7 +53,10 @@ export const BUILTIN_CATEGORY_ALIASES: Array<{ canonical: string; aliases: strin
   { canonical: 'Máy giặt', aliases: ['may giat'] },
   { canonical: 'Tủ lạnh', aliases: ['tu lanh'] },
   { canonical: 'Robot hút bụi', aliases: ['robot hut bui', 'robot'] },
-  { canonical: 'Máy lọc không khí', aliases: ['may loc khong khi', 'may loc'] },
+  { canonical: 'Máy lọc nước', aliases: ['may loc nuoc', 'loc nuoc', 'loc nuoc ro'] },
+  { canonical: 'Máy lọc không khí', aliases: ['may loc khong khi', 'loc khong khi'] },
+  { canonical: 'Máy lạnh', aliases: ['may lanh', 'dieu hoa', 'may dieu hoa'] },
+  { canonical: 'Lò vi sóng', aliases: ['lo vi song', 'lo vi ba', 'microwave'] },
   { canonical: 'Nồi chiên không dầu', aliases: ['noi chien khong dau', 'noi chien', 'lo chien'] },
   { canonical: 'nồi cơm điện', aliases: ['noi com dien', 'noi com'] },
   { canonical: 'Máy sấy quần áo', aliases: ['may say quan ao', 'may say'] },
@@ -55,7 +67,7 @@ export const DEFAULT_BRAND_NAMES = [
   'Samsung', 'LG', 'Sony', 'TCL', 'Toshiba', 'Panasonic', 'Aqua',
   'Xiaomi', 'Dreame', 'Ecovacs', 'Philips', 'Sharp', 'Electrolux',
   'Hitachi', 'Haier', 'Senko', 'Lifan', 'Asia', 'Kangaroo',
-  'Nagakawa', 'Tefal', 'Sunhouse', 'BlueStone',
+  'Nagakawa', 'Tefal', 'Sunhouse', 'BlueStone', 'Daikin', 'Karofi', 'Hòa Phát',
 ]
 
 export const DEFAULT_CATALOG_META: DynamicCatalogMeta = {
@@ -69,14 +81,16 @@ export const DEFAULT_CATALOG_META: DynamicCatalogMeta = {
 
 const CATALOG_META_TTL_MS = 60_000
 let cachedCatalogMeta: { data: DynamicCatalogMeta; expiresAt: number } | null = null
+let catalogMetaVersion = 1
 
 export function invalidateAiCatalogMetaCache() {
   cachedCatalogMeta = null
+  catalogMetaVersion += 1
 }
 
 /**
- * Nạp động danh mục và thương hiệu đang Active từ SQL Server (cache ngắn 60s).
- * Khi admin tạo/sửa danh mục hoặc thương hiệu mới, AI nhận diện được ngay mà không cần sửa code.
+ * Nạp động danh mục, thương hiệu và thuộc tính kỹ thuật đang Active từ SQL Server (cache ngắn 60s).
+ * Khi admin tạo/sửa danh mục, thương hiệu hoặc thuộc tính mới, AI nhận diện được ngay mà không cần sửa code.
  */
 export async function loadDynamicCatalogMeta(forceRefresh = false): Promise<DynamicCatalogMeta> {
   if (!forceRefresh && cachedCatalogMeta && cachedCatalogMeta.expiresAt > Date.now()) {
@@ -85,7 +99,7 @@ export async function loadDynamicCatalogMeta(forceRefresh = false): Promise<Dyna
 
   try {
     const pool = await getPool()
-    const [categoriesRes, brandsRes] = await Promise.all([
+    const [categoriesRes, brandsRes, attributesRes] = await Promise.all([
       pool.request().query(`
         SELECT CategoryId AS id, CategoryName AS name, Slug AS slug
         FROM dbo.Category
@@ -97,6 +111,17 @@ export async function loadDynamicCatalogMeta(forceRefresh = false): Promise<Dyna
         FROM dbo.Brand
         WHERE Status = 'Active'
         ORDER BY BrandName ASC
+      `),
+      pool.request().query(`
+        SELECT
+          c.CategoryName AS categoryName,
+          ca.AttributeName AS attributeName,
+          ca.DataType AS dataType,
+          ca.Unit AS unit
+        FROM dbo.CategoryAttribute ca
+        INNER JOIN dbo.Category c ON c.CategoryId = ca.CategoryId
+        WHERE c.Status = 'Active'
+        ORDER BY c.CategoryName ASC, ca.AttributeName ASC
       `),
     ])
 
@@ -112,15 +137,30 @@ export async function loadDynamicCatalogMeta(forceRefresh = false): Promise<Dyna
       .map((row) => String(row.name ?? '').trim())
       .filter(Boolean)
 
+    const attributesByCategory: Record<string, DynamicCategoryAttribute[]> = {}
+    for (const row of attributesRes.recordset) {
+      const categoryName = String(row.categoryName ?? '').trim()
+      const attributeName = String(row.attributeName ?? '').replace(/[:\s]+$/, '').trim()
+      if (!categoryName || !attributeName) continue
+      const rawType = String(row.dataType ?? 'Text')
+      const dataType: 'Text' | 'Number' | 'Boolean' = rawType === 'Number' || rawType === 'Boolean' ? rawType : 'Text'
+      const unit = row.unit ? String(row.unit).trim() : null
+      const list = attributesByCategory[categoryName] ?? []
+      list.push({ categoryName, attributeName, dataType, unit })
+      attributesByCategory[categoryName] = list
+    }
+
     const data: DynamicCatalogMeta = {
       categories: categories.length > 0 ? categories : DEFAULT_CATALOG_META.categories,
       brands: brands.length > 0 ? brands : DEFAULT_CATALOG_META.brands,
+      attributesByCategory,
+      version: catalogMetaVersion,
     }
     cachedCatalogMeta = { data, expiresAt: Date.now() + CATALOG_META_TTL_MS }
     return data
   } catch (err) {
     console.warn('Could not load dynamic catalog metadata from DB, using defaults:', err instanceof Error ? err.message : String(err))
-    return cachedCatalogMeta?.data ?? DEFAULT_CATALOG_META
+    return cachedCatalogMeta?.data ?? { ...DEFAULT_CATALOG_META, version: catalogMetaVersion }
   }
 }
 

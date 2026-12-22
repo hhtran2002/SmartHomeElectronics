@@ -9,6 +9,7 @@ import { hasConfiguredGeminiKeys } from '../services/geminiResilience.js'
 import {
   detectHouseholdSize,
   hybridProductSearch,
+  isHardConstraintAttribute,
   loadAttributesForProducts,
   matchExtractedAttribute,
   normalizeExtractedQuery,
@@ -251,6 +252,74 @@ async function runUnitTests() {
     })
     assert.deepEqual(products, [])
   })
+
+  await test('Lọc cứng thuộc tính kỹ thuật tường minh (công suất >2000W): loại bỏ sản phẩm không thỏa, quy đổi kW->W', () => {
+    const washerRows = [
+      row(25, 'Máy giặt', 'Máy giặt Aqua 11 Kg', 5_190_000, 'Aqua'),
+      row(59, 'Máy giặt', 'Máy giặt Hitachi 10.5 Kg', 7_800_000, 'Hitachi'),
+      row(60, 'Máy giặt', 'Máy giặt LG 9 Kg', 8_000_000, 'LG'),
+    ]
+    const washerAttrs = new Map<number, ProductAttr[]>([
+      [25, [
+        { name: 'Công suất tiêu thụ', valueText: null, valueNumber: 450, valueBoolean: null, unit: 'W' },
+        { name: 'Công nghệ Inverter', valueText: null, valueNumber: null, valueBoolean: false },
+      ]],
+      [59, [
+        { name: 'Công suất tiêu thụ', valueText: null, valueNumber: 1900, valueBoolean: null, unit: 'W' },
+        { name: 'Công nghệ Inverter', valueText: null, valueNumber: null, valueBoolean: true },
+      ]],
+      [60, [
+        { name: 'Công suất tiêu thụ', valueText: null, valueNumber: 1700, valueBoolean: null, unit: 'W' },
+        { name: 'Công nghệ Inverter', valueText: null, valueNumber: null, valueBoolean: true },
+      ]],
+      [27, [
+        { name: 'Công suất tiêu thụ', valueText: null, valueNumber: 400, valueBoolean: null, unit: 'W' },
+        { name: 'Công nghệ Inverter', valueText: null, valueNumber: null, valueBoolean: true },
+      ]],
+    ])
+    washerRows.push(row(27, 'Máy giặt', 'Máy giặt Toshiba Inverter 12 Kg', 7_090_000, 'Toshiba'))
+
+    const parsedOver2000 = ruleBasedFallbackParse('máy giặt công suất trên 2000W')
+    assert.equal(parsedOver2000.category, 'Máy giặt')
+    assert.ok(parsedOver2000.attributes.some((a) => isHardConstraintAttribute(a) && /2000/.test(a.value)))
+
+    const zeroMatch = rankHybridCandidates({
+      query: 'máy giặt công suất trên 2000W',
+      extracted: parsedOver2000,
+      structuredRows: washerRows,
+      vectorOnlyRows: [],
+      vectorCandidates: [25, 59, 60].map((productId, i) => ({ productId, score: 0.9 - i * 0.05 })),
+      attrsByProduct: washerAttrs,
+      limit: 10,
+    })
+    assert.deepEqual(zeroMatch, [], 'không máy giặt nào >2000W nên products phải rỗng')
+
+    const parsedOver1500 = ruleBasedFallbackParse('máy giặt công suất trên 1500W')
+    const matched1500 = rankHybridCandidates({
+      query: 'máy giặt công suất trên 1500W',
+      extracted: parsedOver1500,
+      structuredRows: washerRows,
+      vectorOnlyRows: [],
+      vectorCandidates: [25, 59, 60].map((productId, i) => ({ productId, score: 0.9 - i * 0.05 })),
+      attrsByProduct: washerAttrs,
+      limit: 10,
+    })
+    assert.deepEqual(matched1500.map((p) => p.id).sort((a, b) => a - b), [59, 60], 'chỉ giữ máy giặt >=1500W')
+
+    const kwAttr = { attributeName: 'Công suất tiêu thụ', value: '>=2kW' }
+    assert.equal(matchExtractedAttribute(kwAttr, washerAttrs.get(59)!, 'may giat hitachi'), false)
+    assert.equal(matchExtractedAttribute({ attributeName: 'Công suất tiêu thụ', value: '>=1.5kW' }, washerAttrs.get(59)!, 'may giat hitachi'), true)
+  })
+
+  await test('Regex an toàn: "máy giặt cửa trên 8.5kg" không biến 8.5kg thành >=8.5; máy sấy dùng Khối lượng sấy', () => {
+    const topLoad = ruleBasedFallbackParse('máy giặt cửa trên 8.5kg')
+    const kgAttr = topLoad.attributes.find((a) => a.attributeName === 'Khối lượng giặt')
+    assert.equal(kgAttr?.value, '8.5')
+
+    const dryer = ruleBasedFallbackParse('máy sấy thông hơi 7kg Toshiba')
+    assert.equal(dryer.category, 'Máy sấy quần áo')
+    assert.ok(dryer.attributes.some((a) => a.attributeName === 'Khối lượng sấy' && a.value === '7'))
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -259,7 +328,11 @@ async function runUnitTests() {
 
 type Case = {
   query: string
-  check: (ctx: { products: Awaited<ReturnType<typeof hybridProductSearch>>['products']; num: (id: number, attr: string) => number | null }) => void
+  check: (ctx: {
+    products: Awaited<ReturnType<typeof hybridProductSearch>>['products']
+    recommendedProducts: Awaited<ReturnType<typeof hybridProductSearch>>['recommendedProducts']
+    num: (id: number, attr: string) => number | null
+  }) => void
 }
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase()
@@ -339,6 +412,21 @@ const cases: Case[] = [
       assert.ok(top3.some((c) => c.includes('robot hut bui') || c.includes('may loc khong khi')), `top3: ${top3.join(', ')}`)
     },
   },
+  {
+    query: 'máy giặt công suất trên 2000W',
+    check: ({ products, recommendedProducts }) => {
+      assert.equal(products.length, 0, `không có máy giặt >2000W trong DB nhưng vẫn trả ${products.length} sản phẩm`)
+      assert.ok(recommendedProducts.length >= 2, 'phải có gợi ý thay thế gần tiêu chí nhất')
+      assert.deepEqual(recommendedProducts.slice(0, 2).map((r) => r.id), [59, 60], 'phải ưu tiên máy giặt gần 2000W nhất (1900W, 1700W)')
+    },
+  },
+  {
+    query: 'máy giặt công suất trên 1500W',
+    check: ({ products }) => {
+      allCategory(products, 'Máy giặt')
+      assert.deepEqual(products.map((p) => p.id).sort((a, b) => a - b), [59, 60], 'chỉ giữ các máy giặt >=1500W (1900W & 1700W), không lẫn máy 400W')
+    },
+  },
 ]
 
 async function runIntegrationTests() {
@@ -364,7 +452,7 @@ async function runIntegrationTests() {
           return a?.valueNumber ?? null
         }
         try {
-          c.check({ products: result.products, num })
+          c.check({ products: result.products, recommendedProducts: result.recommendedProducts, num })
         } catch (err) {
           const detail = result.products.map((p, i) => `#${i + 1} ${p.id} ${p.categoryName} | ${p.matchType} | ${p.score} | ${p.name}`).join('\n')
           throw new Error(`${err instanceof Error ? err.message : String(err)}\nextracted=${JSON.stringify(result.extracted)}\n${detail}`)
