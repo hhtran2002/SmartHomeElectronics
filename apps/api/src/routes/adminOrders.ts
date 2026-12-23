@@ -1,9 +1,10 @@
 import { Router } from 'express'
 import {
   changeAdminOrderStatus,
+  confirmBankPayment,
+  confirmOrderRefund,
   getAdminOrder,
   listAdminOrders,
-  confirmBankPayment,
 } from '../controllers/adminOrderController.js'
 import { requireAuth, requireRoles } from '../auth.js'
 
@@ -15,3 +16,4 @@ adminOrdersRouter.get('/', listAdminOrders)
 adminOrdersRouter.get('/:orderId', getAdminOrder)
 adminOrdersRouter.patch('/:orderId/status', changeAdminOrderStatus)
 adminOrdersRouter.post('/:orderId/confirm-bank-payment', confirmBankPayment)
+adminOrdersRouter.post('/:orderId/confirm-refund', confirmOrderRefund)

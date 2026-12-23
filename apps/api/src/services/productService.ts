@@ -363,20 +363,30 @@ export async function getProductBySlug(slug: string) {
         ca.AttributeName AS name,
         ca.DataType AS dataType,
         ca.Unit AS unit,
-        COALESCE(
-          pav.ValueText,
-          CONVERT(NVARCHAR(100), pav.ValueNumber),
-          CASE
-            WHEN pav.ValueBoolean = 1 THEN N'Có'
-            WHEN pav.ValueBoolean = 0 THEN N'Không'
-            ELSE NULL
-          END
-        ) AS value
+        pav.ValueText AS valueText,
+        pav.ValueNumber AS valueNumber,
+        pav.ValueBoolean AS valueBoolean
       FROM dbo.ProductAttributeValue pav
       INNER JOIN dbo.CategoryAttribute ca ON ca.AttributeId = pav.AttributeId
       WHERE pav.ProductId = @productId
       ORDER BY ca.AttributeId
     `)
+
+  const formattedAttributes = attributes.recordset.map((row) => ({
+    attributeId: row.attributeId,
+    name: row.name,
+    dataType: row.dataType,
+    unit: row.unit,
+    value:
+      row.valueText ??
+      (row.valueNumber !== null && row.valueNumber !== undefined
+        ? String(Number(row.valueNumber))
+        : row.valueBoolean === true || row.valueBoolean === 1
+          ? 'Có'
+          : row.valueBoolean === false || row.valueBoolean === 0
+            ? 'Không'
+            : null),
+  }))
 
   const reviewSummary = await pool
     .request()
@@ -510,7 +520,7 @@ export async function getProductBySlug(slug: string) {
   return {
     ...product,
     images: images.recordset,
-    attributes: attributes.recordset,
+    attributes: formattedAttributes,
     reviewSummary: reviewSummary.recordset[0] ?? { reviewCount: 0, averageRating: 0 },
     reviews: reviews.recordset,
     questions: questions.recordset,

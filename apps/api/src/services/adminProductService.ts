@@ -450,7 +450,18 @@ export async function getProductAttributeValues(productId: number) {
       WHERE pav.ProductId = @productId
       ORDER BY ca.AttributeId
     `)
-  return result.recordset
+  return result.recordset.map((row) => ({
+    ...row,
+    rawValue:
+      row.valueText ??
+      (row.valueNumber !== null && row.valueNumber !== undefined
+        ? String(Number(row.valueNumber))
+        : row.valueBoolean === true || row.valueBoolean === 1
+          ? 'true'
+          : row.valueBoolean === false || row.valueBoolean === 0
+            ? 'false'
+            : null),
+  }))
 }
 
 export async function getAdminProductImages(productId: number) {

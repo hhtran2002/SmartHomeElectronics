@@ -373,6 +373,12 @@ export function confirmAdminBankPayment(orderId: number, transactionCode: string
   )
 }
 
+export function confirmAdminOrderRefund(orderId: number, token: string) {
+  return postJsonWithToken<{ data: { orderId: number; paymentStatusCode: string } }>(
+    `/api/admin/orders/${orderId}/confirm-refund`, token, {},
+  )
+}
+
 export function getAdminProducts(token: string) {
   return getJsonWithToken<{ data: AdminProduct[] }>('/api/admin/products', token)
 }

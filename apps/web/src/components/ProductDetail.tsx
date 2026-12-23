@@ -17,8 +17,11 @@ type Props = {
 }
 
 function attributeValue(attribute: ProductAttribute) {
-  const value = String(attribute.value ?? '').trim()
+  let value = String(attribute.value ?? '').trim()
   if (!value) return 'Chưa cập nhật'
+  if (attribute.dataType?.toLowerCase() === 'number' || /^-?\d+\.\d+$/.test(value)) {
+    value = value.replace(/(\.\d*?[1-9])0+$/, '$1').replace(/\.0+$/, '')
+  }
   return attribute.unit ? `${value} ${attribute.unit}` : value
 }
 

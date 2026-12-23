@@ -1,6 +1,7 @@
 import type { NextFunction, Response } from 'express'
 import type { AuthRequest } from '../auth.js'
 import {
+  confirmAdminOrderRefund,
   getAdminOrderDetail,
   getAdminOrders,
   updateAdminOrderStatus,
@@ -72,6 +73,21 @@ export async function confirmBankPayment(request: AuthRequest, response: Respons
   }
   try {
     response.json({ data: await confirmBankTransferPayment(orderId, transactionCode, request.user!.userId) })
+  } catch (error) {
+    if (error instanceof Error) { response.status(400).json({ message: error.message }); return }
+    next(error)
+  }
+}
+
+export async function confirmOrderRefund(request: AuthRequest, response: Response, next: NextFunction) {
+  const orderId = Number(request.params.orderId)
+  if (!Number.isInteger(orderId) || orderId < 1) {
+    response.status(400).json({ message: 'Đơn hàng không hợp lệ.' })
+    return
+  }
+
+  try {
+    response.json({ data: await confirmAdminOrderRefund(orderId) })
   } catch (error) {
     if (error instanceof Error) { response.status(400).json({ message: error.message }); return }
     next(error)

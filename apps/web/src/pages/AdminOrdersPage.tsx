@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   confirmAdminBankPayment,
+  confirmAdminOrderRefund,
   getAdminOrder,
   getAdminOrders,
   updateAdminOrderStatus,
@@ -134,6 +135,23 @@ export function AdminOrdersPage({ roles, token }: Props) {
       setDetail(detailPayload.data)
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Không xác nhận được thanh toán.')
+    } finally { setUpdating(false) }
+  }
+
+  async function confirmOrderRefund() {
+    if (!detail) return
+    if (!window.confirm(`Xác nhận đã hoàn tiền ${formatPrice(detail.order.totalAmount)} cho đơn ${detail.order.orderCode}?`)) return
+    setUpdating(true)
+    setError('')
+    try {
+      await confirmAdminOrderRefund(detail.order.orderId, token)
+      const [ordersPayload, detailPayload] = await Promise.all([
+        getAdminOrders(token), getAdminOrder(detail.order.orderId, token),
+      ])
+      setOrders(ordersPayload.data)
+      setDetail(detailPayload.data)
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Không xác nhận được hoàn tiền.')
     } finally { setUpdating(false) }
   }
 
@@ -284,6 +302,10 @@ export function AdminOrdersPage({ roles, token }: Props) {
             .aa-receipt .ar-badge[data-state="Pending"] { background: #fff2d9; color: #8a5404; }
             .aa-receipt .ar-badge[data-state="Success"] { background: #def4e8; color: #116346; }
             .aa-receipt .ar-badge[data-state="Failed"] { background: #fde7e4; color: #a13228; }
+            .aa-receipt .ar-badge[data-state="RefundPending"] { background: #fff2d9; color: #9a3412; }
+            .aa-receipt .ar-badge[data-state="Refunded"] { background: #e0f2fe; color: #075985; }
+            .aa-receipt .ar-refund-btn { margin-top: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 6px; background: #11674f; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+            .aa-receipt .ar-refund-btn:disabled { opacity: .6; cursor: not-allowed; }
             .admin-shell .aa-receipt .status-select { margin: 13px 0 0; gap: 5px; font-size: 12px; }
             .admin-shell .aa-receipt .status-select select { box-sizing: border-box; width: 100%; min-width: 0; padding: 9px 10px; font-size: 13px; border: 1px solid #c6d8d0; border-radius: 6px; color: #193b30; background: #fafcfb; }
             .aa-receipt .ar-item { padding: 10px 0; border-bottom: 1px dashed #dbe6e1; }
@@ -319,6 +341,16 @@ export function AdminOrdersPage({ roles, token }: Props) {
                   <span>{detail.order.paymentMethodName || 'Chưa có phương thức'}</span>
                   <span className="ar-badge" data-state={detail.order.paymentStatusCode}>{detail.order.paymentStatusName}</span>
                 </div>
+                {detail.order.paymentStatusCode === 'RefundPending' && (
+                  <button
+                    className="ar-refund-btn"
+                    disabled={updating}
+                    onClick={() => void confirmOrderRefund()}
+                    type="button"
+                  >
+                    {updating ? 'Đang xử lý...' : 'Xác nhận đã hoàn tiền'}
+                  </button>
+                )}
                 {detail.order.paymentMethodCode === 'BANK_TRANSFER' && detail.order.paymentStatusCode === 'Pending' && (
                   <label className="status-select">
                     Trạng thái thanh toán

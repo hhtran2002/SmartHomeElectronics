@@ -326,3 +326,59 @@ export async function updateAdminOrderStatus(input: {
     throw error
   }
 }
+
+export async function confirmAdminOrderRefund(orderId: number) {
+  const pool = await getPool()
+  const transaction = new sql.Transaction(pool)
+
+  try {
+    await transaction.begin()
+    const tx = () => new sql.Request(transaction)
+
+    const currentOrder = await tx()
+      .input('orderId', sql.BigInt, orderId)
+      .query(`
+        SELECT TOP (1)
+          so.OrderId,
+          ps.StatusCode AS PaymentStatusCode
+        FROM dbo.SalesOrder so WITH (UPDLOCK, ROWLOCK)
+        INNER JOIN dbo.PaymentStatus ps ON ps.PaymentStatusId = so.PaymentStatusId
+        WHERE so.OrderId = @orderId
+      `)
+
+    const current = currentOrder.recordset[0]
+    if (!current) throw new Error('Không tìm thấy đơn hàng.')
+    if (String(current.PaymentStatusCode) !== 'RefundPending') {
+      throw new Error('Chỉ xác nhận hoàn tiền cho đơn đang chờ hoàn tiền.')
+    }
+
+    const refundedStatus = await tx().query(`
+      SELECT PaymentStatusId
+      FROM dbo.PaymentStatus
+      WHERE StatusCode = 'Refunded'
+    `)
+
+    const refundedPaymentStatusId = Number(refundedStatus.recordset[0]?.PaymentStatusId)
+    if (!refundedPaymentStatusId) throw new Error('Thiếu cấu hình trạng thái Đã hoàn tiền.')
+
+    await tx()
+      .input('orderId', sql.BigInt, orderId)
+      .input('paymentStatusId', sql.TinyInt, refundedPaymentStatusId)
+      .query(`
+        UPDATE dbo.Payment
+        SET PaymentStatusId = @paymentStatusId
+        WHERE OrderId = @orderId;
+
+        UPDATE dbo.SalesOrder
+        SET PaymentStatusId = @paymentStatusId,
+            UpdatedAt = SYSDATETIME()
+        WHERE OrderId = @orderId;
+      `)
+
+    await transaction.commit()
+    return { orderId, paymentStatusCode: 'Refunded' }
+  } catch (error) {
+    await transaction.rollback().catch(() => undefined)
+    throw error
+  }
+}
